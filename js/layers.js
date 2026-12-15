@@ -1,0 +1,2 @@
+// where each moving piece of the home print sits, in the 400 x 940 grid
+export const LAYERS = {"eon": [270, 363, 76, 104], "sheet1": [34, 194, 54, 69], "sheet2": [87, 202, 53, 69], "leg1": [40, 754, 60, 118], "leg2": [95, 750, 35, 119], "tail": [332, 862, 26, 33], "blink-zoi": [133, 461, 44, 17], "blink-zoi2": [190, 841, 62, 19], "blink-jup": [221, 417, 37, 23], "blink-juno": [259, 850, 41, 17], "eyes-press": [210, 518, 65, 35]};

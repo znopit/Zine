@@ -1,7 +1,8 @@
 import * as db from './db.js';
 import { parseSummary } from './parse.js';
+import { LAYERS } from './layers.js';
 
-export const VERSION = 'v3.1';
+export const VERSION = 'v3.2';
 export const BUILT = '2026-12-15';
 
 const KIND = {
@@ -57,7 +58,8 @@ function toast(msg) {
 function speak(text) {
   try {
     const synth = window.speechSynthesis; if (!synth) return toast('No voice on this device');
-    synth.cancel();
+    if (synth.speaking || synth.pending) synth.cancel();
+    synth.resume && synth.resume();
     const u = new SpeechSynthesisUtterance(text.replace(/[()]/g, ''));
     u.lang = 'en-US'; u.rate = 0.92;
     const v = synth.getVoices().find(v => /en-US/i.test(v.lang) && /Samantha|Ava|Allison|Google US/i.test(v.name)) || synth.getVoices().find(v => /^en/i.test(v.lang));
@@ -224,9 +226,9 @@ let playedHome = false; // today's spell is stamped once per time the app is ope
 function spellParts(sp) {
   if (!sp) return { hd: 'TODAY’S SPELL', big: 'first spell', sub: 'Tap Zoi at the press to print today’s notes.' };
   const iss = issueOf(sp); const hd = `TODAY’S SPELL · ${dayLabel(iss).toUpperCase()}`;
-  if (sp.type === 'trans') return { hd, big: sp.key || sp.front, sub: sp.key ? sp.front : (sp.note || '') };
-  if (sp.type === 'curse') { const ls = sp.front.split('\n').filter(Boolean); return { hd, big: ls[0] || '', sub: ls.slice(1).join(' · ') || sp.rule || '' }; }
-  return { hd, big: sp.front, sub: sp.meaning || '', cjk: true };
+  if (sp.type === 'trans') return { hd, big: sp.key || sp.front, sub: sp.key ? sp.front : '' };
+  if (sp.type === 'curse') { const ls = sp.front.split('\n').filter(Boolean); return { hd, big: ls[0] || '', sub: ls.slice(1).join(' · ') || (sp.said ? `Not “${sp.said.split(' · ')[0]}”` : '') }; }
+  return { hd, big: sp.front, sub: iss && iss.partner ? `${iss.partner} said it.` : '' };
 }
 const issueTag = i => i ? (i.day ? pad2(i.day) : fmtShort(i.date)) : '';
 
@@ -236,13 +238,21 @@ function viewHome() {
   const date = `${WD[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()} · printed in four inks`.toUpperCase();
   const no = last ? (last.day ? pad2(last.day) : pad2(S.issues.length)) : '00';
   const p = spellParts(today);
-  const el = h(`<div class="view home"><div class="print">
+  const ly = (n, cls = '', inner = '') => { const [x, y, w, hh] = LAYERS[n]; return `<div class="ly ${cls}" style="left:${U(x)};top:${U(y)};width:${U(w)};height:${U(hh)}"><img src="img/${n}.webp" alt="">${inner}</div>`; };
+  const sheetLabel = (n, i, lx, ly_, rot) => { const [x, y] = LAYERS[n]; return i ? tx(lx - x, ly_ - y, 13, 'ib', esc(issueTag(i)), { w: 800, rot }) : ''; };
+  const el = h(`<div class="view home"><div class="print cropped">
     <img class="art" src="img/home.webp" alt="Zoi's print shop at night: Zoi pulls the press, Jupiter watches, Zip on the ink shelf, Eon at the window, Juno asleep on the rug">
     <div class="ov">
+      <i class="glow"></i>
+      ${ly('sheet1', 'sway s1', sheetLabel('sheet1', prev, 45, 250, -4))}
+      ${ly('sheet2', 'sway s2', sheetLabel('sheet2', last, 101, 258, 3))}
+      ${ly('eon', 'bob')}
+      ${ly('leg1', 'kick k1')}${ly('leg2', 'kick k2')}${ly('tail', 'flick')}
+      ${ly('eyes-press', 'googly', '<i></i><i></i>')}
+      ${ly('blink-zoi', 'blink b1')}${ly('blink-jup', 'blink b2')}${ly('blink-zoi2', 'blink b3')}${ly('blink-juno', 'blink b4')}
+      <i class="drop"></i><span class="zz">z</span><span class="zz z2">z</span>
       ${tx(24, 176, 7.2, 'k', esc(date), { ls: 1.3 })}
       ${tx(370, 24, 13, 'k', `NO. ${no}`, { ls: 1, w: 800, rot: 90 })}
-      ${prev ? tx(45, 250, 13, 'ib', esc(issueTag(prev)), { w: 800, rot: -4 }) : ''}
-      ${last ? tx(101, 258, 13, 'ib', esc(issueTag(last)), { w: 800, rot: 3 }) : ''}
       ${tx(31, 330, 6.6, 'ib', plural(S.spells.length, 'spell').toUpperCase(), { ls: 1.4 })}
       <div class="spelltext" data-st>
         <div class="hd ib">${esc(p.hd)}</div>
@@ -261,12 +271,44 @@ function viewHome() {
       ${hot(26, 452, 76, 200, 'href="javascript:void 0" data-menu aria-label="Menu"')}
       ${hot(14, 742, 246, 160, last ? `href="#/issue/${last.id}" aria-label="Read the newest issue"` : 'href="#/english"')}
       ${hot(262, 790, 90, 110, 'href="javascript:void 0" data-juno aria-label="Hear today’s spell"')}
-    </div></div></div>`);
+    </div></div>
+    <div class="blue roll-wrap">
+      <div class="lbl" style="margin-top:0"><span>TONIGHT’S PRESS RUN</span><span>KEEP PULLING ↓</span></div>
+      <div class="roll" data-roll></div>
+      <i data-more-roll></i>
+    </div>
+    <div class="colophon">PRINTED AT NIGHT BY ZOI THE WITCH · KEPT OFFLINE · ZINE ${VERSION}</div>
+  </div>`);
+  pressRun(el);
   el.querySelectorAll('[data-paste]').forEach(b => b.onclick = e => { e.preventDefault(); pasteSheet(); });
   el.querySelector('[data-moon]').onclick = e => { e.preventDefault(); toast('Alchemy is still asleep. It wakes when you start it.'); };
   el.querySelector('[data-jup]').onclick = e => { e.preventDefault(); remember(el); };
   el.querySelector('[data-juno]').onclick = e => { e.preventDefault(); juno(el); };
   return el;
+}
+// the paper roll under the print: the press keeps printing spells as you pull
+function rollItem(sp) {
+  const iss = issueOf(sp), k = sp.type;
+  let big = esc(k === 'curse' ? sp.front.split('\n')[0] : (k === 'trans' && sp.key ? sp.key : sp.front)), sub = '';
+  if (k === 'trans' && sp.key) { const i = sp.front.toLowerCase().indexOf(sp.key.toLowerCase()); sub = i >= 0 ? esc(sp.front.slice(0, i)) + `<b>${esc(sp.front.slice(i, i + sp.key.length))}</b>` + esc(sp.front.slice(i + sp.key.length)) : esc(sp.front); }
+  if (k === 'curse') { const ls = sp.front.split('\n').filter(Boolean); sub = ls.slice(1).map(esc).join(' · '); if (sp.said) sub += (sub ? '<br>' : '') + `<s>${esc(sp.said)}</s>`; }
+  return `<a class="ri ${k}${sp.star ? ' starred' : ''}" href="#/flip?all=1&from=${sp.id}"><span class="rh"><span>${KIND[k].name.toUpperCase()} · ${esc(dayLabel(iss)).toUpperCase()}</span><i></i></span><span class="rb${big.length > 40 ? ' long' : ''}">${big}</span>${sub ? `<span class="rs">${sub}</span>` : ''}</a>`;
+}
+function pressRun(el) {
+  const roll = el.querySelector('[data-roll]'), more = el.querySelector('[data-more-roll]');
+  if (!S.spells.length) { roll.innerHTML = '<div class="ri"><span class="rb">Nothing on the roll yet.</span><span class="rs">Tap Zoi at the press to print today’s notes.</span></div>'; return; }
+  const recent = [];
+  const add = () => {
+    if (roll.children.length > 240) return;
+    const batch = draw(Math.min(8, S.spells.length), new Set(recent.slice(-Math.min(15, S.spells.length - 1))));
+    batch.forEach(s => recent.push(s.id));
+    roll.insertAdjacentHTML('beforeend', batch.map(rollItem).join(''));
+  };
+  add(); add();
+  let busy = false;
+  const check = () => { if (busy || !more.isConnected) return; busy = true; requestAnimationFrame(() => { let n = 0; while (more.getBoundingClientRect().top < innerHeight * 2.5 && n++ < 4 && roll.children.length <= 240) add(); busy = false; }); };
+  window.addEventListener('scroll', check, { passive: true });
+  if ('IntersectionObserver' in window) new IntersectionObserver(check, { rootMargin: '1200px 0px' }).observe(more);
 }
 function fitBig(el) {
   const big = el.querySelector('[data-big]'); if (!big) return;
@@ -276,6 +318,8 @@ function fitBig(el) {
 }
 function stageHome(el) {
   if (!el.isConnected) return;
+  const pr = el.querySelector('.print');
+  if ('IntersectionObserver' in window) new IntersectionObserver(es => pr.classList.toggle('still', !es[0].isIntersecting), { rootMargin: '-60% 0px 0px 0px' }).observe(pr);
   const go = () => {
     fitBig(el);
     const st = el.querySelector('[data-st]');
@@ -290,7 +334,7 @@ function juno(el) {
   const ov = el.querySelector('.ov');
   const m = h(`<span class="meow" style="left:${U(292)};top:${U(780)}">meow</span>`); ov.appendChild(m);
   m.animate([{ transform: 'translateY(8px) scale(.6)', opacity: 0 }, { transform: 'translateY(-6px)', opacity: 1, offset: .3 }, { transform: 'translateY(-22px)', opacity: 0 }], { duration: 1200, easing: 'ease-out' }).onfinish = () => m.remove();
-  setTimeout(() => speak(speakText(today)), 240);
+  speak(speakText(today));
 }
 function oldSpell() {
   const now = Date.now();
@@ -557,7 +601,7 @@ function viewGazette(id) {
   const spread = g.w > g.h * 1.15;
   let page = 0; const pages = spread ? 2 : 1;
   reader.innerHTML = `<div class="pagebox" style="aspect-ratio:${spread ? g.w / 2 : g.w} / ${g.h}"><img src="${blobUrl(g)}" alt="Gazette page" style="${spread ? 'width:200%;left:0' : 'width:100%;left:0'}"></div>`;
-  el.querySelector('[data-pager]').innerHTML = `<div class="pager"><span class="dots">${pages > 1 ? '<i class="on"></i><i></i>' : ''}<span style="margin-left:8px" data-pn>${pages > 1 ? '1 / 2' : ''}</span></span><span class="tip" style="margin-left:auto">TAP FOR THE SPREAD</span><button data-more aria-label="Edit this issue" style="color:var(--paper);font-weight:800;font-size:${U(15)};letter-spacing:.1em;padding:0 0 0 ${U(10)}">•••</button></div>`;
+  el.querySelector('[data-pager]').innerHTML = `<div class="pager"><span class="dots">${pages > 1 ? '<i class="on"></i><i></i>' : ''}<span style="margin-left:8px" data-pn>${pages > 1 ? '1 / 2' : ''}</span></span><span class="tip" style="margin-left:auto">TAP TO READ CLOSE</span><button data-more aria-label="Edit this issue" style="color:var(--paper);font-weight:800;font-size:${U(15)};letter-spacing:.1em;padding:0 0 0 ${U(10)}">•••</button></div>`;
   const box = reader.querySelector('.pagebox'), img = box.querySelector('img');
   const setPage = p => { page = Math.max(0, Math.min(pages - 1, p)); img.style.left = `-${page * 100}%`; el.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i === page)); const pn = el.querySelector('[data-pn]'); if (pages > 1) pn.textContent = `${page + 1} / 2`; };
   let sx = 0, mv = false;
@@ -566,7 +610,7 @@ function viewGazette(id) {
   box.addEventListener('pointerup', e => {
     const dx = e.clientX - sx;
     if (mv && Math.abs(dx) > 40) setPage(page + (dx < 0 ? 1 : -1));
-    else if (!mv) openSpread(g);
+    else if (!mv) openSpread(g, page);
   });
   el.querySelector('[data-more]').onclick = () => {
     const { sheet, close } = openSheet(`<h3>This issue</h3><label>Date</label><input type="date" data-d value="${g.date}"><div class="acts"><button class="btn" data-s>Save</button><button class="chip" data-del>Delete issue</button></div>`);
@@ -575,12 +619,20 @@ function viewGazette(id) {
   };
   return el;
 }
-function openSpread(g) {
-  const ov = h(`<div class="spread"><button class="x" aria-label="Close">✕</button><img src="${blobUrl(g)}" alt="Gazette spread"></div>`);
+function openSpread(g, page = 0) {
+  const spread = g.w > g.h * 1.15, base = spread ? 200 : 100;
+  const ov = h(`<div class="spread"><div class="sc"><img src="${blobUrl(g)}" alt="Gazette page" style="width:${base}vw"></div><button class="x" aria-label="Close">✕</button><span class="tip">DOUBLE-TAP TO ZOOM</span></div>`);
   document.body.appendChild(ov);
+  const sc = ov.querySelector('.sc'), img = sc.querySelector('img');
+  requestAnimationFrame(() => { sc.scrollLeft = page * innerWidth; });
   ov.querySelector('.x').onclick = () => ov.remove();
-  let lastTap = 0;
-  ov.querySelector('img').onclick = () => { const n = Date.now(); if (n - lastTap < 320) ov.classList.toggle('zoom'); lastTap = n; };
+  let lastTap = 0, z = 1;
+  img.addEventListener('click', e => {
+    const n = Date.now(); if (n - lastTap > 320) { lastTap = n; return; } lastTap = 0;
+    const r = img.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+    z = z === 1 ? 2.4 : 1; img.style.width = base * z + 'vw';
+    requestAnimationFrame(() => { sc.scrollLeft = fx * img.offsetWidth - innerWidth / 2; sc.scrollTop = fy * img.offsetHeight - innerHeight / 2; });
+  });
 }
 
 /* ---------- router ---------- */
@@ -611,7 +663,7 @@ function swap(v, parts) {
   if (parts[0] !== 'flip' && v.classList.contains('home')) requestAnimationFrame(() => stageHome(v));
 }
 // keep every picture decoded in memory for the whole visit
-const ART = ['home', 'eng-top', 'gaz-top', 'flip-bg', 'tile', 'zip-cape', 'shoe', 'mandrake2', 'envelope'].map(n => { const i = new Image(); i.src = `img/${n}.webp`; return i; });
+const ART = ['home', ...Object.keys(LAYERS), 'eng-top', 'gaz-top', 'flip-bg', 'tile', 'zip-cape', 'shoe', 'mandrake2', 'envelope'].map(n => { const i = new Image(); i.src = `img/${n}.webp`; return i; });
 function warmArt() { return Promise.all(ART.map(i => i.decode().catch(() => {}))); }
 document.addEventListener('keydown', e => flipState && flipState.key(e));
 window.addEventListener('hashchange', render);
