@@ -2,7 +2,7 @@ import * as db from './db.js';
 import { parseSummary } from './parse.js';
 import { LAYERS } from './layers.js';
 
-export const VERSION = 'v3.4';
+export const VERSION = 'v3.5';
 export const BUILT = '2026-12-15';
 
 const KIND = {
@@ -252,7 +252,7 @@ const issueTag = i => i ? (i.day ? pad2(i.day) : fmtShort(i.date)) : '';
 function viewHome() {
   const last = S.issues[0], prev = S.issues[1];
   const d = new Date();
-  const date = `${WD[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()} · printed in four inks`.toUpperCase();
+  const date = `${WD[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()} · ${witch ? 'witch hour' : 'four inks'}`.toUpperCase();
   const no = last ? (last.day ? pad2(last.day) : pad2(S.issues.length)) : '00';
   const p = spellParts(today);
   const ly = (n, cls = '', inner = '') => { const [x, y, w, hh] = LAYERS[n]; return `<div class="ly ${cls}" style="left:${U(x)};top:${U(y)};width:${U(w)};height:${U(hh)}"><img src="${IMG(n)}" alt="">${inner}</div>`; };
@@ -269,7 +269,7 @@ function viewHome() {
       ${ly('blink-zoi', 'blink b1')}${ly('blink-jup', 'blink b2')}${ly('blink-zoi2', 'blink b3')}${ly('blink-juno', 'blink b4')}
       <i class="drop"></i><span class="zz">z</span><span class="zz z2">z</span>
       ${late ? ly('yawn-zoi', 'yawn') + [[262, 262], [386, 300], [176, 284], [30, 282], [360, 486], [126, 352]].map(([x, y], i) => `<i class="spark" style="left:${U(x)};top:${U(y)};animation-delay:${(-i * .9).toFixed(1)}s"></i>`).join('') : ''}
-      ${tx(24, 176, 7.2, 'k', esc(date), { ls: 1.3 })}
+      ${tx(24, witch ? 186 : 176, 7.2, 'k', esc(date), { ls: 1.3 })}
       ${tx(370, 24, 13, 'k', `NO. ${no}`, { ls: 1, w: 800, rot: 90 })}
       ${tx(31, 330, 6.6, 'ib', plural(S.spells.length, 'spell').toUpperCase(), { ls: 1.4 })}
       <div class="spelltext" data-st>

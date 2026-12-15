@@ -250,3 +250,10 @@ body.witch .glow{background:radial-gradient(closest-side,rgba(255,170,60,.8),rgb
 .modes > div{display:flex;gap:8px;flex-wrap:wrap}
 .modes small{display:block;margin-top:8px;font-size:12px;opacity:.7}
 .chip.on{background:var(--B);color:var(--paper)}
+
+/* iPad and wider: the night (or the red room) fills the whole screen; the print stays where it is, centred */
+@media (min-width:700px){
+  html,body{background:#3B45B5 url(../img/tile.webp) 0 0/400px auto}
+  html:has(body.witch),body.witch{background:#E3261F url(../img/w/tile.webp) 0 0/400px auto}
+  .view{background:var(--paper);min-height:100vh}
+}
