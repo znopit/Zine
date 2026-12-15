@@ -1,12 +1,12 @@
 import * as db from './db.js';
 import { parseSummary } from './parse.js';
 
-export const VERSION = 'v1.1';
+export const VERSION = 'v2';
 export const BUILT = '2026-12-15';
 
 const KIND = {
   trans: { name: 'Transfiguration', emb: 'zip' },
-  curse: { name: 'Counter-curse', emb: 'cat' },
+  curse: { name: 'Counter-curse', emb: 'horseshoe' },
   incant: { name: 'Incantations', emb: 'mandrake' },
 };
 const ORDER = { trans: 0, curse: 1, incant: 2 };
@@ -211,68 +211,144 @@ function doRestore() {
 
 /* ---------- views ---------- */
 function topBar(left) {
-  return `<div class="top">${left || `<a class="logo" href="#/"><img src="img/hat.webp" alt="">Zine</a>`}<button class="menu-btn" data-menu>MENU <i></i></button></div>`;
+  return `<div class="top">${left || `<a class="logo" href="#/">Zine</a>`}<button class="menu-btn" data-menu>MENU <i></i></button></div>`;
 }
 
-function printInner(sp) {
-  if (!sp) return `<div class="label">NOTHING PRINTED YET</div>
-    <div class="phrase">${inked('first spell', PAIRS[1][0], PAIRS[1][1])}</div>
-    <div class="meaning">Paste today’s notes from Eon and they’ll be printed here.</div>
-    <div class="row" style="justify-content:center"><button class="btn" data-paste>Paste today’s notes <span>→</span></button></div>`;
+// where things sit on the poster, in its 400 x 552 drawing units
+const PST = { w: 400, h: 552, zines: [200, 312], slots: [[94, 205, -5], [306, 205, 5], [35, 199, 4], [365, 199, -4]] };
+let playedHome = false; // the letters fly once per time the app is opened
+
+function spellLetters(text, a, b) {
+  return text.split(' ').map(w => `<span class="word">${[...w].map(c => `<span class="lt inked" style="--ia:${a};--ib:${b}" data-t="${esc(c)}">${esc(c)}</span>`).join('')}</span>`).join(' ');
+}
+
+function homeSpell(sp) {
+  if (!sp) return `<div class="spellhead"><span>Today’s spell</span><span class="muted">Nothing printed yet</span></div>
+    <div class="spellline" data-line style="font-size:56px">${spellLetters('first spell', PAIRS[1][0], PAIRS[1][1])}</div>
+    <p class="spellsub">Paste today’s wrap-up from Eon and it will be printed here.</p>
+    <div class="spellrow"><button class="btn" data-paste>Paste today’s notes <span>→</span></button></div>`;
   const [a, b] = pairOf(sp); const iss = issueOf(sp);
-  let main = '', sub = '';
-  if (sp.type === 'trans') {
-    main = sp.key ? inked(sp.key, a, b) : `<span style="font-family:var(--display);font-weight:600;font-size:.56em;letter-spacing:-.03em;line-height:1.1;display:block">${esc(sp.front)}</span>`;
-    sub = sp.key ? `<div class="sentence">${esc(sp.front)}</div>` : '';
-    if (sp.note) sub += `<div class="meaning">${esc(sp.note)}</div>`;
-  } else if (sp.type === 'curse') {
-    main = inked(sp.front.split('\n')[0], '#1F1D26', a);
-    sub = `<div class="meaning">${esc(sp.rule || '')}</div>`;
-  } else {
-    main = inked(sp.front, a, b);
-    sub = `<div class="meaning">${esc(sp.meaning || '')}</div>`;
-  }
-  return `<div class="label">${KIND[sp.type].name.toUpperCase()} · ${esc(dayLabel(iss)).toUpperCase()}</div>
-    <div class="phrase">${main}</div>${sub}
-    <div class="row"><button class="round" data-speak aria-label="Hear it">${ICON.speak}</button><a class="link" href="#/flip?all=1&from=${sp.id}">Flip all ${S.spells.length} →</a></div>`;
+  let big, sub = '';
+  if (sp.type === 'trans') { big = sp.key || sp.front; if (sp.key) sub = sp.front; }
+  else if (sp.type === 'curse') { const ls = sp.front.split('\n'); big = ls[0]; sub = ls.slice(1).join(' · '); }
+  else { big = sp.front; sub = iss && iss.partner ? `${iss.partner} said it.` : ''; }
+  const size = big.length > 22 ? 40 : big.length > 14 ? 48 : 60;
+  return `<div class="spellhead"><span>Today’s spell</span><span class="muted">${KIND[sp.type].name} · ${esc(dayLabel(iss))}</span></div>
+    <div class="spellline" data-line style="font-size:${size}px">${spellLetters(big, sp.type === 'curse' ? '#1F1D26' : a, sp.type === 'curse' ? a : b)}</div>
+    ${sub ? `<p class="spellsub">${esc(sub)}</p>` : ''}
+    <div class="spellrow"><span class="faint" style="font-size:12px">Tap the black cat to hear it</span><a class="link" href="#/flip?all=1&from=${sp.id}">Flip all ${S.spells.length} →</a></div>`;
 }
 
 function viewHome() {
   const cnt = S.spells.length, iss = S.issues.length, g = S.gazette.length;
-  const el = h(`<div class="view">
+  const recent = S.issues.slice(0, 4);
+  const prints = recent.map((i, k) => {
+    const [x, y, rot] = PST.slots[k]; const [a] = PAIRS[hash(i.id) % PAIRS.length];
+    return `<a class="clip" href="#/issue/${i.id}" style="left:${x / PST.w * 100}%;top:${y / PST.h * 100}%;--r:${rot}deg" aria-label="${esc(dayLabel(i))}"><i class="pin"></i><span class="sheetp grain" style="background:${a}"></span><span class="dn">${esc(i.day ? pad2(i.day) : fmtShort(i.date))}</span></a>`;
+  }).join('');
+  const el = h(`<div class="view home">
     ${topBar()}
     <h1 class="giant">Zine<span class="dash"></span></h1>
     <div class="by"><span class="g">by </span><span class="z">Zoi</span></div>
-    <div class="stage">
-      <div style="width:78%;margin:0 auto;aspect-ratio:360/212"><img src="img/zoi-head.webp" alt="Witch Zoi peeking over today’s spell" style="width:100%"></div>
-      <div class="print tissue" style="margin-top:-3.6%" data-print><span class="tape l"></span><span class="tape r"></span>${printInner(today)}</div>
-      <img class="hands" src="img/zoi-hands.webp" alt="" style="top:0">
+    <div class="poster" data-poster>
+      <img src="img/poster.webp" alt="Witch Zoi holding a stack of zines, with Eon the sparkle and a drying line">
+      ${prints}
+      <button class="whitecat" data-white aria-label="The white cat remembers an old spell"><img src="img/white-cat.webp" alt=""></button>
     </div>
-    <div style="margin-top:70px" class="sec"><span>On the rack</span><span>(03)</span></div>
-    <div class="rack">
-      <a href="#/english" style="left:0;top:26px">
-        <div class="trio"><img src="img/zip.webp" alt=""><img src="img/cat.webp" alt="" style="height:66px"><img src="img/mandrake.webp" alt="" style="height:86px"></div>
-        <div class="name">English<sup class="n">01</sup></div>
-        <div class="meta">${iss} issue${iss === 1 ? '' : 's'} · ${cnt} spell${cnt === 1 ? '' : 's'}</div>
-      </a>
-      <a href="#/gazette" style="right:0;top:176px;text-align:right">
-        <img src="img/noa.webp" alt="" style="width:150px;margin-left:auto">
-        <div class="name">Gazette<sup class="n">02</sup></div>
-        <div class="meta">${g ? `${g} issue${g === 1 ? '' : 's'} · latest ${fmtShort(S.gazette[0].date)}` : 'Waiting for Noa'}</div>
-      </a>
-      <div class="slot" style="left:8%;top:330px;color:var(--faint)">
-        <img src="img/moon.webp" alt="" style="width:58px;opacity:.45">
-        <div class="name" style="font-size:24px">Alchemy<sup class="n">03</sup></div>
-        <div class="meta" style="color:var(--faint)">Not printed yet</div>
-      </div>
-    </div>
+    <section class="spell" data-spell>
+      <button class="blackcat" data-black aria-label="Hear today’s spell"><img src="img/cat-hat.webp" alt=""></button>
+      <img class="paw" data-paw src="img/paw.webp" alt="">
+      ${homeSpell(today)}
+    </section>
+    <div class="sec" style="margin-top:64px"><span>On the rack</span><span>(03)</span></div>
+    <a class="rackrow" href="#/english"><span class="pic"><img src="img/cat-hat.webp" alt="" style="height:76px"></span><span class="nm"><b>English<sup class="n">01</sup></b><small>${iss} issue${iss === 1 ? '' : 's'} · ${cnt} spell${cnt === 1 ? '' : 's'}</small></span><span class="ar">→</span></a>
+    <a class="rackrow" href="#/gazette"><span class="pic"><img src="img/eon.webp" alt="" style="width:78px"></span><span class="nm"><b>Gazette<sup class="n">02</sup></b><small>${g ? `${g} issue${g === 1 ? '' : 's'} · latest ${fmtShort(S.gazette[0].date)}` : 'Waiting for Eon'}</small></span><span class="ar">→</span></a>
+    <div class="rackrow off"><span class="pic"><img src="img/moon.webp" alt="" style="width:46px;opacity:.45"></span><span class="nm"><b>Alchemy<sup class="n">03</sup></b><small>Not printed yet</small></span></div>
     <div class="foot"><span>Kept offline, on this device.</span><button class="chip" data-paste>Paste today</button></div>
     <div class="ver">ZINE ${VERSION}</div>
   </div>`);
   el.querySelectorAll('[data-paste]').forEach(b => b.onclick = e => { e.stopPropagation(); pasteSheet(); });
-  const sp = el.querySelector('[data-speak]'); if (sp) sp.onclick = e => { e.stopPropagation(); speak(speakText(today)); };
-  el.querySelector('[data-print]').onclick = e => { if (today && !e.target.closest('a,button')) location.hash = `#/flip?all=1&from=${today.id}`; };
+  el.querySelector('[data-black]').onclick = () => blackCat(el);
+  el.querySelector('[data-white]').onclick = () => whiteCat(el);
+  requestAnimationFrame(() => requestAnimationFrame(() => stageHome(el)));
   return el;
+}
+
+// letters fly out of the zines Zoi is holding, then the cat puts a paw on the last one. Runs once.
+function stageHome(el) {
+  const line = el.querySelector('[data-line]'), spell = el.querySelector('[data-spell]'), poster = el.querySelector('[data-poster]');
+  if (!line || !spell || !poster || !el.isConnected) return;
+  const letters = [...line.querySelectorAll('.lt')];
+  const sr = spell.getBoundingClientRect();
+  const top0 = letters[0].getBoundingClientRect().top;
+  const firstLine = letters.filter(l => Math.abs(l.getBoundingClientRect().top - top0) < 4);
+  const last = firstLine[firstLine.length - 1].getBoundingClientRect();
+  const cat = el.querySelector('[data-black]'), paw = el.querySelector('[data-paw]');
+  const catW = cat.offsetWidth;
+  const catX = Math.max(0, Math.min(sr.width - catW - 4, last.right - sr.left - catW * 0.72));
+  cat.style.left = catX + 'px';
+  paw.style.left = (last.left - sr.left + last.width / 2 - 13) + 'px';
+  paw.style.top = (last.top - sr.top - 16) + 'px';
+  const settle = () => { line.classList.add('done'); paw.classList.add('on'); };
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (playedHome || reduce) { settle(); return; }
+  playedHome = true;
+  const pr = poster.getBoundingClientRect();
+  const zx = pr.left + pr.width * PST.zines[0] / PST.w, zy = pr.top + pr.height * PST.zines[1] / PST.h;
+  let endAt = 0;
+  letters.forEach((lt, i) => {
+    const r = lt.getBoundingClientRect();
+    const dx = zx - (r.left + r.width / 2), dy = zy - (r.top + r.height / 2);
+    const rot = (hash(i + 'r') % 60) - 30, delay = 120 + i * 55;
+    endAt = Math.max(endAt, delay + 760);
+    lt.animate([
+      { transform: `translate(${dx}px,${dy}px) scale(.15) rotate(${rot}deg)`, opacity: 0 },
+      { transform: `translate(${dx * .45}px,${dy * .45 - 70}px) scale(.8) rotate(${rot / 2}deg)`, opacity: 1, offset: .5 },
+      { transform: 'none', opacity: 1 },
+    ], { duration: 760, delay, easing: 'cubic-bezier(.3,.6,.3,1)', fill: 'backwards' });
+  });
+  paw.animate([{ transform: 'translateY(-34px) rotate(-18deg)', opacity: 0 }, { transform: 'translateY(4px) rotate(4deg)', opacity: 1, offset: .7 }, { transform: 'none', opacity: 1 }],
+    { duration: 420, delay: endAt, easing: 'ease-out', fill: 'backwards' });
+  setTimeout(settle, endAt);
+}
+
+function blackCat(el) {
+  if (!today) return toast('Nothing to read yet');
+  const cat = el.querySelector('[data-black]');
+  cat.animate([{ transform: 'none' }, { transform: 'translateY(-8px) scale(1.06)' }, { transform: 'none' }], { duration: 360, easing: 'ease-out' });
+  const m = h(`<span class="meow">meow</span>`); cat.appendChild(m);
+  m.animate([{ transform: 'translate(-50%,6px) scale(.6)', opacity: 0 }, { transform: 'translate(-50%,-6px) scale(1)', opacity: 1, offset: .3 }, { transform: 'translate(-50%,-18px)', opacity: 0 }], { duration: 1100, easing: 'ease-out' }).onfinish = () => m.remove();
+  setTimeout(() => speak(speakText(today)), 260);
+}
+
+function oldSpell() {
+  const now = Date.now();
+  const pool = S.spells.filter(s => !today || s.id !== today.id);
+  if (!pool.length) return null;
+  const shortText = s => (s.type === 'trans' && s.key ? s.key : s.front.split('\n')[0]).length <= 30;
+  const short = pool.filter(shortText).length ? pool.filter(shortText) : pool;
+  const older = short.filter(s => now - (s.createdAt || now) > 2 * 864e5);
+  const list = (older.length ? older : short).slice().sort((a, b) => (a.lastSeen || 0) - (b.lastSeen || 0));
+  return list[Math.floor(Math.random() * Math.min(3, list.length))];
+}
+function whiteCat(el) {
+  const poster = el.querySelector('[data-poster]'), btn = el.querySelector('[data-white]');
+  btn.animate([{ transform: 'none' }, { transform: 'translateY(-6px) rotate(-4deg)' }, { transform: 'none' }], { duration: 380, easing: 'ease-out' });
+  poster.querySelectorAll('.memory,.drop').forEach(n => n.remove());
+  const sp = oldSpell();
+  if (!sp) { toast('Nothing to remember yet'); return; }
+  const [a, b] = pairOf(sp); const iss = issueOf(sp);
+  let text = sp.type === 'trans' && sp.key ? sp.key : sp.front.split('\n')[0];
+  if (text.length > 34) text = text.split(' ').slice(0, 5).join(' ') + '…';
+  const bub = h(`<a class="memory" href="#/flip?all=1&from=${sp.id}"><small>Remember ${esc(dayLabel(iss))}?</small>${inked(text, sp.type === 'curse' ? '#1F1D26' : a, sp.type === 'curse' ? a : b)}</a>`);
+  poster.appendChild(bub);
+  bub.animate([{ transform: 'translateY(10px) scale(.85)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  for (let i = 0; i < 9; i++) {
+    const d = h(`<i class="drop" style="left:${10 + Math.random() * 30}%;top:${62 + Math.random() * 6}%;background:${i % 2 ? a : b}"></i>`); poster.appendChild(d);
+    d.animate([{ transform: 'translateY(0)', opacity: 1 }, { transform: `translateY(${60 + Math.random() * 50}px)`, opacity: 0 }], { duration: 900 + Math.random() * 500, delay: 120 + i * 70, easing: 'ease-in', fill: 'both' }).onfinish = () => d.remove();
+  }
+  markSeen(sp);
+  setTimeout(() => { if (bub.isConnected) bub.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400 }).onfinish = () => bub.remove(); }, 6000);
 }
 
 function viewEnglish() {
@@ -280,7 +356,7 @@ function viewEnglish() {
   const partners = [...new Set(S.issues.map(i => i.partner).filter(Boolean))];
   const el = h(`<div class="view">
     ${topBar(`<a class="back" href="#/">← Rack</a>`)}
-    <h1 class="title">English<sup>01</sup></h1>
+    <div style="display:flex;justify-content:space-between;align-items:flex-end"><h1 class="title">English<sup>01</sup></h1><img src="img/cat-hat.webp" alt="" style="height:96px;margin-bottom:2px"></div>
     <div class="kicker" style="margin-top:12px">${S.spells.length} spell${S.spells.length === 1 ? '' : 's'} · ${S.issues.length} issue${S.issues.length === 1 ? '' : 's'}${partners.length ? ' · with ' + esc(partners.join(', ')) : ''}</div>
     ${S.spells.length ? `<a class="btn wide" style="margin-top:22px" href="#/flip?all=1"><span>Flip all</span><span>${S.spells.length} →</span></a>` : ''}
     ${Object.keys(KIND).map(k => `<div class="secrow"><img src="img/${KIND[k].emb}.webp" alt=""><span class="t">${KIND[k].name}</span><span class="c">${c[k]}</span></div>`).join('')}
@@ -323,7 +399,7 @@ function cardHTML(sp) {
   if (sp.type === 'trans') {
     let sentence = esc(sp.front);
     if (sp.key) { const i = sp.front.toLowerCase().indexOf(sp.key.toLowerCase()); if (i >= 0) sentence = esc(sp.front.slice(0, i)) + inked(sp.front.slice(i, i + sp.key.length), a, b) + esc(sp.front.slice(i + sp.key.length)); }
-    return `<div class="card tissue" style="transform:rotate(${tilt}deg)"><span class="tape l"></span><span class="tape r"></span>
+    return `<div class="card tissue" style="transform:rotate(${tilt}deg)"><span class="tape l"></span><span class="tape r"></span>${sp.star ? '<span class="tape x"></span>' : ''}
       <div class="lab"><span style="color:${a}">TRANSFIGURATION</span><span class="muted">${day}</span></div>
       <div class="big inkwrap">${sentence}</div>
       ${sp.note ? `<div class="note">${esc(sp.note)}</div>` : ''}
@@ -333,9 +409,9 @@ function cardHTML(sp) {
   }
   if (sp.type === 'curse') {
     const lines = sp.front.split('\n').filter(Boolean);
-    return `<div class="card curse" style="transform:rotate(${tilt}deg)">
+    return `<div class="card curse" style="transform:rotate(${tilt}deg)">${sp.star ? '<span class="tape x" style="z-index:5"></span>' : ''}
       <div class="field grain" style="--fa:${FIELDS[hash(sp.id + 'f') % FIELDS.length]}"></div><div class="corner grain"></div>
-      <img class="cat" src="img/cat.webp" alt="">
+      <span class="shoe"><img src="img/horseshoe.webp" alt=""><img class="glint" src="img/star-y.webp" alt=""></span>
       <div class="inner">
         <div class="lab"><span>COUNTER-CURSE</span><span style="opacity:.7">${day}</span></div>
         <div class="rights inkwrap${lines.length > 2 || lines.some(l => l.length > 18) ? ' many' : ''}">${lines.map(l => `<div>${inked(l, '#1F1D26', a)}</div>`).join('')}</div>
@@ -350,7 +426,7 @@ function cardHTML(sp) {
     const pos = side === 0 ? `left:${30 + r() * 62}%;bottom:${3 + r() * 5}%` : side === 1 ? `top:${14 + r() * 60}%;left:${3 + r() * 4}%` : `top:${14 + r() * 66}%;right:${3 + r() * 4}%`;
     return `<i class="grain" style="${pos};transform:rotate(${rot}deg)"></i>`;
   }).join('');
-  return `<div class="card tissue incant" style="transform:rotate(${tilt}deg);--ia:${a}"><span class="tape l"></span><span class="tape r"></span>
+  return `<div class="card tissue incant" style="transform:rotate(${tilt}deg);--ia:${a}"><span class="tape l"></span><span class="tape r"></span>${sp.star ? '<span class="tape x"></span>' : ''}
     <div class="seeds">${seeds}</div>
     <div class="lab"><span style="color:${a}">INCANTATION</span><span class="muted">${iss && iss.partner ? esc(iss.partner).toUpperCase() + ' · ' : ''}${day}</span></div>
     <div class="phrase inkwrap">${inked(sp.front, a, b)}</div>
@@ -395,6 +471,7 @@ function viewFlip(params) {
     el.querySelector('[data-star]').classList.toggle('on', !!sp.star);
     el.querySelector('[data-known]').classList.toggle('on', !!sp.known);
     const ex = node.querySelector('[data-expl]'); if (ex) ex.onclick = e => { e.stopPropagation(); ex.classList.toggle('open'); };
+    const gl = node.querySelector('.glint'); if (gl) gl.animate([{ transform: 'scale(0) rotate(0)', opacity: 0 }, { transform: 'scale(1.2) rotate(40deg)', opacity: 1, offset: .5 }, { transform: 'scale(0) rotate(80deg)', opacity: 0 }], { duration: 900, delay: 350, easing: 'ease-out', fill: 'both' });
     markSeen(sp);
   }
   function go(d) {
@@ -425,8 +502,22 @@ function viewFlip(params) {
   deckEl.addEventListener('pointerup', end); deckEl.addEventListener('pointercancel', end);
   el.querySelector('[data-close]').onclick = () => { if (history.length > 1) history.back(); else location.hash = '#/'; };
   el.querySelector('[data-speak]').onclick = () => speak(speakText(cur()));
-  el.querySelector('[data-star]').onclick = async () => { const s = cur(); s.star = !s.star; s.updatedAt = Date.now(); await db.put('spells', s); el.querySelector('[data-star]').classList.toggle('on', s.star); toast(s.star ? 'Extra tape — you’ll see it more' : 'Tape off'); };
-  el.querySelector('[data-known]').onclick = async () => { const s = cur(); s.known = !s.known; s.updatedAt = Date.now(); await db.put('spells', s); el.querySelector('[data-known]').classList.toggle('on', s.known); toast(s.known ? 'Into the grimoire — it’ll show up rarely' : 'Back on the wall'); };
+  el.querySelector('[data-star]').onclick = async () => {
+    const s = cur(); s.star = !s.star; s.updatedAt = Date.now(); await db.put('spells', s);
+    el.querySelector('[data-star]').classList.toggle('on', s.star);
+    const c = deckEl.firstElementChild; if (!c) return;
+    if (s.star) { const t = h('<span class="tape x" style="z-index:5"></span>'); c.appendChild(t); t.animate([{ transform: 'translate(-50%,-40px) rotate(-30deg)', opacity: 0 }, { transform: 'translate(-50%,0) rotate(-6deg)', opacity: 1 }], { duration: 360, easing: 'cubic-bezier(.2,.8,.2,1)' }); }
+    else c.querySelectorAll('.tape.x').forEach(t => t.remove());
+  };
+  el.querySelector('[data-known]').onclick = async () => {
+    const s = cur(); s.known = !s.known; s.updatedAt = Date.now(); await db.put('spells', s);
+    el.querySelector('[data-known]').classList.toggle('on', s.known);
+    const c = deckEl.firstElementChild;
+    if (s.known && c) {
+      const base = c.style.transform;
+      c.animate([{ transform: base }, { transform: `${base} scale(.42) rotate(-10deg)`, offset: .35 }, { transform: 'translate(70vw,-80vh) scale(.08) rotate(32deg)', opacity: 0 }], { duration: 760, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' }).onfinish = () => go(1);
+    } else toast('Back on the wall');
+  };
   el.querySelector('[data-edit]').onclick = () => editSheet(cur(), deleted => {
     if (deleted) { deck.splice(idx, 1); if (!deck.length) { location.hash = '#/'; return; } idx = Math.min(idx, deck.length - 1); }
     else deck[idx] = S.spells.find(s => s.id === deck[idx].id) || deck[idx];
@@ -449,7 +540,7 @@ function pickGazette() {
       await db.put('gazette', g); last = g;
     }
     inp.remove(); await load();
-    if (last) { toast(files.length > 1 ? `${files.length} issues delivered` : 'Delivered by Noa'); location.hash = '#/gazette/' + last.id; render(); }
+    if (last) { toast(files.length > 1 ? `${files.length} issues delivered` : 'Delivered by Eon'); location.hash = '#/gazette/' + last.id; render(); }
   };
   inp.click();
 }
@@ -462,7 +553,7 @@ function viewGazette(id) {
     ${topBar(`<a class="back" href="#/">← Rack</a>`)}
     <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px">
       <h1 class="title" style="font-size:clamp(60px,19vw,120px)">Gazette<sup>02</sup></h1>
-      <img src="img/noa.webp" alt="Noa the dove" style="width:96px;margin-bottom:-4px">
+      <img src="img/eon.webp" alt="Eon" style="width:104px;margin-bottom:-2px">
     </div>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px">
       <span class="kicker" style="color:var(--blue)">${g ? esc(fmtLong(g.date)) : 'No issues yet'}</span>
@@ -475,7 +566,7 @@ function viewGazette(id) {
   el.querySelector('[data-add]').onclick = pickGazette;
   el.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { location.hash = '#/gazette/' + b.dataset.g; });
   const reader = el.querySelector('[data-reader]');
-  if (!g) { reader.innerHTML = `<div class="empty">Save the magazine page from Gemini to Photos,<br>then add it here. Noa will file it.</div>`; return el; }
+  if (!g) { reader.innerHTML = `<div class="empty">Save the magazine page from Gemini to Photos,<br>then add it here. Eon will file it.</div>`; return el; }
   const spread = g.w > g.h * 1.15;
   let page = 0; const pages = spread ? 2 : 1;
   reader.innerHTML = `<div class="reader"><div class="pagebox" style="aspect-ratio:${spread ? g.w / 2 : g.w} / ${g.h}"><img src="${blobUrl(g)}" alt="Gazette page" style="${spread ? 'width:200%;left:0' : 'width:100%;left:0'}"></div>
@@ -537,10 +628,10 @@ document.addEventListener('visibilitychange', () => {
 let swReg = null;
 function checkUpdate() { if (swReg) swReg.update().catch(() => {}); }
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  navigator.serviceWorker.register('sw.js').then(r => { swReg = r; }).catch(() => {});
-  let reloaded = false;
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => { swReg = r; r.update().catch(() => {}); }).catch(() => {});
+  let reloaded = false; const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (reloaded || document.querySelector('.sheet.show,.spread')) return;
+    if (!hadController || reloaded || document.querySelector('.sheet.show,.spread')) return;
     reloaded = true; location.reload();
   });
 }
