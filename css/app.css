@@ -20,7 +20,7 @@ a{color:inherit;text-decoration:none}
 img{display:block;max-width:100%;-webkit-user-drag:none;user-select:none;-webkit-user-select:none}
 
 /* ---------- the print: art + live type, measured in the art's own 400-unit grid ---------- */
-.view{max-width:520px;margin:0 auto;padding-bottom:calc(var(--safe-b) + 8px);container-type:inline-size}
+.view{max-width:none;margin:0 auto;padding-bottom:calc(var(--safe-b) + 8px);container-type:inline-size}
 .print{position:relative}
 .print > .art{width:100%;height:auto}
 .ov{position:absolute;inset:0;--u:calc(100cqw / 400)}
@@ -105,12 +105,12 @@ img{display:block;max-width:100%;-webkit-user-drag:none;user-select:none;-webkit
 
 /* ---------- flip ---------- */
 .flip{position:fixed;inset:0;background:var(--B) url(../img/tile.webp) 0 0/400px auto;display:flex;flex-direction:column;padding:calc(var(--safe-t) + 6px) 0 calc(var(--safe-b) + 10px);overflow:hidden;touch-action:none}
-.flip::before{content:'';position:absolute;left:50%;top:0;width:min(100vw,520px);aspect-ratio:400/720;transform:translateX(-50%);background:url(../img/flip-bg.webp) top/100% auto no-repeat;pointer-events:none}
+.flip::before{content:'';position:absolute;left:50%;top:0;width:min(100vw,110vh);aspect-ratio:400/720;transform:translateX(-50%);background:url(../img/flip-bg.webp) top/100% auto no-repeat;pointer-events:none}
 .flip > *{position:relative}
-.flip .bar{display:flex;justify-content:space-between;align-items:center;height:44px;padding:0 18px;max-width:520px;width:100%;margin:0 auto}
+.flip .bar{display:flex;justify-content:space-between;align-items:center;height:44px;padding:0 18px;width:100%;margin:0 auto}
 .flip .bar button{color:var(--paper);font-family:var(--display);font-weight:800;font-size:20px;width:44px;height:44px;text-align:left}
 .flip .bar span{color:var(--paper);font-family:var(--display);font-weight:700;font-size:10px;letter-spacing:.16em}
-.deck{flex:1;position:relative;margin:7vh auto 0;width:min(84vw,440px);max-height:640px}
+.deck{flex:1;position:relative;margin:7vh auto 0;width:min(84vw,440px,calc((100vh - 230px) * .62));max-height:760px}
 .deck::before{content:'';position:absolute;inset:6px -6px -6px 6px;background:var(--paper);transform:rotate(3deg);box-shadow:4px 6px 0 var(--navy)}
 .card{position:absolute;inset:0;background:var(--paper);padding:26px 22px 18px;display:flex;flex-direction:column;box-shadow:5px 7px 0 var(--navy);transition:transform .32s cubic-bezier(.2,.8,.2,1),opacity .25s;will-change:transform}
 .card .lab{display:flex;justify-content:space-between;font-family:var(--display);font-weight:700;font-size:9px;letter-spacing:.2em;position:relative;z-index:2}
@@ -140,7 +140,7 @@ img{display:block;max-width:100%;-webkit-user-drag:none;user-select:none;-webkit
 .card.incant .emb{left:14px;right:auto;bottom:22px;width:22%}
 .card.incant .who{position:absolute;right:20px;bottom:18px;font-size:12px}
 .specks i{position:absolute;width:9px;height:3px;border-radius:2px;background:var(--A);mix-blend-mode:multiply}
-.tools{display:flex;align-items:center;gap:10px;max-width:520px;width:100%;margin:22px auto 0;padding:0 18px}
+.tools{display:flex;align-items:center;gap:10px;width:min(100%,560px);margin:22px auto 0;padding:0 18px}
 .tools .sp{flex:1}
 .st{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--paper);flex:none}
 .st svg{width:22px;height:22px}
@@ -225,3 +225,27 @@ img{display:block;max-width:100%;-webkit-user-drag:none;user-select:none;-webkit
 .ri.curse .rb{color:var(--O)}
 .ri.incant .rb{text-shadow:.06em .05em 0 var(--A)}
 .ri.starred .rh span::after{content:' ★';color:var(--O)}
+
+/* ---------- witch hour: Mattotti's night ---------- */
+body.witch{--B:#2236B8;--A:#FF8A1F;--O:#E3261F;--Y:#FFE03A;--navy:#2A1E24;--maroon:#2B1020}
+body.witch .blue{background-image:url(../img/w/tile.webp)}
+body.witch .flip{background-image:url(../img/w/tile.webp)}
+body.witch .flip::before{background-image:url(../img/w/flip-bg.webp)}
+body.witch .glow{background:radial-gradient(closest-side,rgba(255,170,60,.8),rgba(255,170,60,0))}
+
+/* ---------- late night: a warmer lamp, sparkles, a yawn ---------- */
+.late .glow{animation-name:glow2;animation-duration:2.6s}
+@keyframes glow2{from{opacity:.55;transform:scale(1)}to{opacity:1;transform:scale(1.35)}}
+.spark{position:absolute;width:calc(var(--u)*9);height:calc(var(--u)*9);background:var(--Y);clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);opacity:0;animation:spark 3.6s ease-in-out infinite;pointer-events:none}
+@keyframes spark{0%,100%{opacity:0;transform:scale(.3) rotate(0)}45%{opacity:1;transform:scale(1) rotate(45deg)}70%{opacity:0;transform:scale(.4) rotate(90deg)}}
+.yawn{opacity:0;animation:yawn 11s ease-in-out infinite;animation-delay:-6s}
+@keyframes yawn{0%,82%,100%{opacity:0}85%,95%{opacity:1}}
+.still .spark,.still .yawn{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){.spark,.yawn{animation:none!important}}
+
+/* menu: colours */
+.modes{margin-top:18px}
+.modes > span{display:block;font-family:var(--display);font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;margin-bottom:8px}
+.modes > div{display:flex;gap:8px;flex-wrap:wrap}
+.modes small{display:block;margin-top:8px;font-size:12px;opacity:.7}
+.chip.on{background:var(--B);color:var(--paper)}

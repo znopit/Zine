@@ -2,7 +2,7 @@ import * as db from './db.js';
 import { parseSummary } from './parse.js';
 import { LAYERS } from './layers.js';
 
-export const VERSION = 'v3.2';
+export const VERSION = 'v3.3';
 export const BUILT = '2026-12-15';
 
 const KIND = {
@@ -12,9 +12,9 @@ const KIND = {
 };
 const ORDER = { trans: 0, curse: 1, incant: 2 };
 const ICON = {
-  speak: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7.5h3l4-3.5v12l-4-3.5H3z" fill="#3B45B5"/><path d="M13 7a4 4 0 0 1 0 6M15.5 4.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="#3B45B5" stroke-width="1.8" stroke-linecap="round"/></svg>',
-  star: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5l2.3 4.8 5.2.7-3.8 3.6.9 5.2L10 14.3l-4.6 2.5.9-5.2L2.5 8l5.2-.7z" fill="none" stroke="#3B45B5" stroke-width="1.8" stroke-linejoin="round"/></svg>',
-  broom: '<svg viewBox="0 0 40 44" aria-hidden="true"><path d="M8,4 L30,28 L27,31 L5,7 Z" fill="#F0602C"/><path d="M26,26 C18,32 16,40 20,44 C30,44 38,38 40,32 C38,28 34,26 30,24 Z" fill="#FFCC3A"/><path d="M27,33 l3,8 M32,31 l5,7" stroke="#F0602C" stroke-width="1.4" stroke-linecap="round"/></svg>',
+  speak: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7.5h3l4-3.5v12l-4-3.5H3z" style="fill:var(--B)"/><path d="M13 7a4 4 0 0 1 0 6M15.5 4.5a7.5 7.5 0 0 1 0 11" fill="none" style="stroke:var(--B)" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  star: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5l2.3 4.8 5.2.7-3.8 3.6.9 5.2L10 14.3l-4.6 2.5.9-5.2L2.5 8l5.2-.7z" fill="none" style="stroke:var(--B)" stroke-width="1.8" stroke-linejoin="round"/></svg>',
+  broom: '<svg viewBox="0 0 40 44" aria-hidden="true"><path d="M8,4 L30,28 L27,31 L5,7 Z" style="fill:var(--O)"/><path d="M26,26 C18,32 16,40 20,44 C30,44 38,38 40,32 C38,28 34,26 30,24 Z" style="fill:var(--Y)"/><path d="M27,33 l3,8 M32,31 l5,7" style="stroke:var(--O)" stroke-width="1.4" stroke-linecap="round"/></svg>',
 };
 
 const $app = document.getElementById('app');
@@ -38,6 +38,21 @@ const issueOf = sp => S.issues.find(i => i.id === sp.issueId);
 const dayLabel = iss => iss && iss.day ? `Day ${pad2(iss.day)}` : (iss ? fmtShort(iss.date) : '');
 
 
+/* ---------- colour modes: night print (blue/aqua/orange) and witch hour (Mattotti: ultramarine, orange, cadmium red) ---------- */
+const MODE_KEY = 'zine-mode';
+let modePref = (() => { try { return localStorage.getItem(MODE_KEY) || 'auto'; } catch (e) { return 'auto'; } })();
+let witch = false, late = false;
+const hourNow = () => new Date().getHours();
+function applyMode() {
+  const hr = hourNow();
+  witch = modePref === 'witch' || (modePref === 'auto' && hr < 6);   // from midnight until 6, the witch inks come out
+  late = hr >= 23 || hr < 5;                                         // late night: warmer lamp, sparkles, Zoi yawns
+  document.body.classList.toggle('witch', witch);
+  document.body.classList.toggle('late', late);
+  return `${witch}|${late}`;
+}
+applyMode();
+const IMG = n => `img/${witch ? 'w/' : ''}${n}.webp`;
 const U = n => `calc(var(--u)*${+(+n).toFixed(2)})`;
 // a line of type printed at x/y (y = baseline) on the art's 400-unit grid
 function tx(x, y, size, cls, html, o = {}) {
@@ -130,11 +145,13 @@ function menuSheet() {
     <button data-a="gaz">Hand Eon a Gazette <span>→</span></button>
     <button data-a="backup">Backup <span>↓</span></button>
     <button data-a="restore">Restore <span>↑</span></button>
-  </div><div class="ver">ZINE ${VERSION} · ${BUILT} · KEPT OFFLINE, ON THIS DEVICE</div>`);
+  </div>
+  <div class="modes"><span>Colours</span><div>${[['auto', 'Auto'], ['night', 'Night print'], ['witch', 'Witch hour']].map(([k, t]) => `<button class="chip${modePref === k ? ' on' : ''}" data-mode="${k}">${t}</button>`).join('')}</div><small>Auto turns to witch hour at midnight.</small></div><div class="ver">ZINE ${VERSION} · ${BUILT} · KEPT OFFLINE, ON THIS DEVICE</div>`);
   sheet.querySelector('[data-a=paste]').onclick = () => { close(); setTimeout(pasteSheet, 300); };
   sheet.querySelector('[data-a=gaz]').onclick = () => { close(); location.hash = '#/gazette'; setTimeout(pickGazette, 350); };
   sheet.querySelector('[data-a=backup]').onclick = () => { close(); doBackup(); };
   sheet.querySelector('[data-a=restore]').onclick = () => { close(); doRestore(); };
+  sheet.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { modePref = b.dataset.mode; try { localStorage.setItem(MODE_KEY, modePref); } catch (e) {} close(); applyMode(); warmArt(); render(); });
 }
 
 function pasteSheet() {
@@ -238,10 +255,10 @@ function viewHome() {
   const date = `${WD[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()} · printed in four inks`.toUpperCase();
   const no = last ? (last.day ? pad2(last.day) : pad2(S.issues.length)) : '00';
   const p = spellParts(today);
-  const ly = (n, cls = '', inner = '') => { const [x, y, w, hh] = LAYERS[n]; return `<div class="ly ${cls}" style="left:${U(x)};top:${U(y)};width:${U(w)};height:${U(hh)}"><img src="img/${n}.webp" alt="">${inner}</div>`; };
+  const ly = (n, cls = '', inner = '') => { const [x, y, w, hh] = LAYERS[n]; return `<div class="ly ${cls}" style="left:${U(x)};top:${U(y)};width:${U(w)};height:${U(hh)}"><img src="${IMG(n)}" alt="">${inner}</div>`; };
   const sheetLabel = (n, i, lx, ly_, rot) => { const [x, y] = LAYERS[n]; return i ? tx(lx - x, ly_ - y, 13, 'ib', esc(issueTag(i)), { w: 800, rot }) : ''; };
   const el = h(`<div class="view home"><div class="print cropped">
-    <img class="art" src="img/home.webp" alt="Zoi's print shop at night: Zoi pulls the press, Jupiter watches, Zip on the ink shelf, Eon at the window, Juno asleep on the rug">
+    <img class="art" src="${IMG('home')}" alt="Zoi's print shop at night: Zoi pulls the press, Jupiter watches, Zip on the ink shelf, Eon at the window, Juno asleep on the rug">
     <div class="ov">
       <i class="glow"></i>
       ${ly('sheet1', 'sway s1', sheetLabel('sheet1', prev, 45, 250, -4))}
@@ -251,6 +268,7 @@ function viewHome() {
       ${ly('eyes-press', 'googly', '<i></i><i></i>')}
       ${ly('blink-zoi', 'blink b1')}${ly('blink-jup', 'blink b2')}${ly('blink-zoi2', 'blink b3')}${ly('blink-juno', 'blink b4')}
       <i class="drop"></i><span class="zz">z</span><span class="zz z2">z</span>
+      ${late ? ly('yawn-zoi', 'yawn') + [[262, 262], [386, 300], [176, 284], [30, 282], [360, 486], [126, 352]].map(([x, y], i) => `<i class="spark" style="left:${U(x)};top:${U(y)};animation-delay:${(-i * .9).toFixed(1)}s"></i>`).join('') : ''}
       ${tx(24, 176, 7.2, 'k', esc(date), { ls: 1.3 })}
       ${tx(370, 24, 13, 'k', `NO. ${no}`, { ls: 1, w: 800, rot: 90 })}
       ${tx(31, 330, 6.6, 'ib', plural(S.spells.length, 'spell').toUpperCase(), { ls: 1.4 })}
@@ -368,7 +386,7 @@ function viewEnglish() {
   const flipAll = S.spells.length ? 'href="#/flip?all=1"' : 'href="javascript:void 0" data-paste';
   const tins = [['trans', 24], ['curse', 147], ['incant', 270]];
   const el = h(`<div class="view"><div class="print">
-    <img class="art" src="img/eng-top.webp" alt="Zip's corner: a pile of printed spells under the lamp, and three tins of ink">
+    <img class="art" src="${IMG('eng-top')}" alt="Zip's corner: a pile of printed spells under the lamp, and three tins of ink">
     <div class="ov">
       ${tx(24, 164, 7.6, 'k', esc(sub), { ls: 1.3 })}
       ${tx(222, 304, 18, 'io', `${S.spells.length} →`, { w: 800, end: true, rot: -1.5, ls: -.5 })}
@@ -397,7 +415,7 @@ function viewIssue(id) {
   let html = '';
   for (const k of Object.keys(KIND)) {
     const list = sps.filter(s => s.type === k); if (!list.length) continue;
-    html += `<div class="kindhead"><img src="img/${KIND[k].emb}.webp" alt=""><b>${KIND[k].name}</b><span>${list.length}</span></div>`;
+    html += `<div class="kindhead"><img src="${IMG(KIND[k].emb)}" alt=""><b>${KIND[k].name}</b><span>${list.length}</span></div>`;
     html += list.map(s => `<a class="ticket spellrow${s.known ? ' known' : ''}" href="#/flip?issue=${id}&i=${sps.indexOf(s)}"><span class="s ib">${esc(k === 'trans' && s.key ? s.key : s.front.split('\n')[0])}</span>${s.star ? '<span class="m">★</span>' : ''}</a>`).join('');
   }
   const el = h(`<div class="view"><div style="height:calc(100cqw / 40)"></div><div class="blue">
@@ -428,7 +446,7 @@ function cardHTML(sp) {
       <div class="lab ib"><span>TRANSFIGURATION</span><span>${day}</span></div>
       <div class="big ib" style="font-size:${fs}px">${sentence}</div>
       ${sp.note ? `<div class="note ib">${esc(sp.note)}</div>` : ''}
-      <img class="emb" src="img/zip-cape.webp" alt="">
+      <img class="emb" src="${IMG('zip-cape')}" alt="">
       ${sp.said ? `<div class="said ib"><b>YOU SAID</b><s>${esc(sp.said)}</s></div>` : ''}
     </div>`;
   }
@@ -442,7 +460,7 @@ function cardHTML(sp) {
       ${sp.note ? `<div class="expl" data-expl>${esc(sp.note)}</div>` : ''}
       <div class="corner"></div>
       ${sp.said ? `<div class="wrong"><b>THE CURSE</b>${esc(sp.said)}</div>` : ''}
-      <img class="emb" src="img/shoe.webp" alt="">
+      <img class="emb" src="${IMG('shoe')}" alt="">
     </div>`;
   }
   const n = sp.front.length; const fs = n <= 12 ? 52 : n <= 22 ? 44 : n <= 34 ? 36 : 29;
@@ -452,7 +470,7 @@ function cardHTML(sp) {
     <div class="lab ib"><span>INCANTATION</span><span>${iss && iss.partner ? esc(iss.partner).toUpperCase() + ' · ' : ''}${day}</span></div>
     <div class="phrase" style="font-size:${fs}px">${ib2(sp.front)}</div>
     <div class="mean ib">${esc(sp.meaning || '')}</div>
-    <img class="emb" src="img/mandrake2.webp" alt="">
+    <img class="emb" src="${IMG('mandrake2')}" alt="">
     ${iss && iss.partner ? `<span class="who ib">${esc(iss.partner)} said it</span>` : ''}
   </div>`;
 }
@@ -575,7 +593,7 @@ const blobUrl = g => { if (!urls.has(g.id)) urls.set(g.id, URL.createObjectURL(g
 function viewGazette(id) {
   const g = S.gazette.find(x => x.id === id) || S.gazette[0];
   const el = h(`<div class="view"><div class="print">
-    <img class="art" src="img/gaz-top.webp" alt="Eon flies in with the Gazette on a line">
+    <img class="art" src="${IMG('gaz-top')}" alt="Eon flies in with the Gazette on a line">
     <div class="ov">
       ${tx(24, 162, 7.6, 'k', g ? esc(fmtLong(g.date).toUpperCase()) + ' · ZOI ART MUSE' : 'NOTHING DELIVERED YET', { ls: 1.3 })}
       ${hot(14, 18, 92, 36, 'href="#/" aria-label="Back to Zine"')}
@@ -589,7 +607,7 @@ function viewGazette(id) {
       <div class="line2" style="${S.gazette.length > 1 ? '' : 'visibility:hidden'}"><svg viewBox="0 0 400 26" preserveAspectRatio="none"><path d="M0,6 Q200,22 400,4" fill="none" stroke="#EEEBE3" stroke-width="1.5"/></svg></div>
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:${U(10)};margin-top:${U(-14)}">
         <div class="backs">${S.gazette.length > 1 ? S.gazette.map(x => `<button data-g="${x.id}"><i class="peg"></i><div class="th${g && x.id === g.id ? ' cur' : ''}" style="background-image:url(${blobUrl(x)})"></div><span>${esc(fmtShort(x.date).toUpperCase())}</span></button>`).join('') : ''}</div>
-        <button data-add style="width:${U(134)};flex:none;margin-top:${U(10)}" aria-label="Add an issue"><img src="img/envelope.webp" alt="+ Add an issue"></button>
+        <button data-add style="width:${U(134)};flex:none;margin-top:${U(10)}" aria-label="Add an issue"><img src="${IMG('envelope')}" alt="+ Add an issue"></button>
       </div>
     </div>
     <div class="colophon">DELIVERED BY EON · ZINE</div>
@@ -663,8 +681,9 @@ function swap(v, parts) {
   if (parts[0] !== 'flip' && v.classList.contains('home')) requestAnimationFrame(() => stageHome(v));
 }
 // keep every picture decoded in memory for the whole visit
-const ART = ['home', ...Object.keys(LAYERS), 'eng-top', 'gaz-top', 'flip-bg', 'tile', 'zip-cape', 'shoe', 'mandrake2', 'envelope'].map(n => { const i = new Image(); i.src = `img/${n}.webp`; return i; });
-function warmArt() { return Promise.all(ART.map(i => i.decode().catch(() => {}))); }
+const ART_NAMES = ['home', ...Object.keys(LAYERS), 'eng-top', 'gaz-top', 'flip-bg', 'tile', 'zip-cape', 'shoe', 'mandrake2', 'envelope'];
+let ART = [];
+function warmArt() { ART = ART_NAMES.map(n => { const i = new Image(); i.src = IMG(n); return i; }); return Promise.all(ART.map(i => i.decode().catch(() => {}))); }
 document.addEventListener('keydown', e => flipState && flipState.key(e));
 window.addEventListener('hashchange', render);
 
@@ -673,7 +692,10 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); return; }
   if (hiddenAt && Date.now() - hiddenAt > 10 * 60e3 && !(location.hash.slice(1) || '/').startsWith('/flip')) { pickToday(true); if ((location.hash || '#/') === '#/') render(); }
   checkUpdate();
+  modeTick();
 });
+function modeTick() { const before = `${witch}|${late}`; if (applyMode() !== before) { warmArt(); if (!(location.hash.slice(1) || '/').startsWith('/flip')) render(); } }
+setInterval(modeTick, 60e3);
 
 /* ---------- service worker ---------- */
 let swReg = null;
