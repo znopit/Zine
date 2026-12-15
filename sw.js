@@ -1,5 +1,5 @@
 // Network first, cache as the offline copy. Bump VERSION with each release.
-const VERSION = 'zine-v1';
+const VERSION = 'zine-v1.1';
 const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/db.js', 'js/parse.js', 'manifest.webmanifest',
   'fonts/InterTight.woff2', 'fonts/Inter.woff2', 'fonts/BagelFatOne.woff2',
   'img/grain.png', 'img/paper.png', 'img/zoi-head.webp', 'img/zoi-hands.webp', 'img/noa.webp', 'img/zip.webp', 'img/cat.webp', 'img/mandrake.webp',
