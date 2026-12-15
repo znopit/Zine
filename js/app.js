@@ -1,21 +1,19 @@
 import * as db from './db.js';
 import { parseSummary } from './parse.js';
 
-export const VERSION = 'v2.4';
+export const VERSION = 'v3.0';
 export const BUILT = '2026-12-15';
 
 const KIND = {
-  trans: { name: 'Transfiguration', emb: 'zip' },
-  curse: { name: 'Counter-curse', emb: 'horseshoe' },
-  incant: { name: 'Incantations', emb: 'mandrake' },
+  trans: { name: 'Transfiguration', emb: 'zip-cape' },
+  curse: { name: 'Counter-curse', emb: 'shoe' },
+  incant: { name: 'Incantations', emb: 'mandrake2' },
 };
 const ORDER = { trans: 0, curse: 1, incant: 2 };
-const FIELDS = ['#C9B2E0', '#E7B53C', '#A9BC74', '#F2A184', '#9DB0EC'];
-const PAIRS = [['#2A4EFC', '#FFE21A'], ['#FF5FA2', '#2FA85C'], ['#E8432E', '#E7B53C'], ['#0F8A86', '#FF5FA2'], ['#2A4EFC', '#FF5FA2']];
 const ICON = {
-  speak: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7.5h3l4-3.5v12l-4-3.5H3z" fill="none" stroke="#141414" stroke-width="1.5" stroke-linejoin="round"/><path d="M13 7a4 4 0 0 1 0 6M15.5 4.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="#141414" stroke-width="1.5" stroke-linecap="round"/></svg>',
-  star: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5l2.3 4.8 5.2.7-3.8 3.6.9 5.2L10 14.3l-4.6 2.5.9-5.2L2.5 8l5.2-.7z" fill="none" stroke="#141414" stroke-width="1.4" stroke-linejoin="round"/></svg>',
-  x: '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 3l14 14M17 3L3 17" stroke="#141414" stroke-width="1.6"/></svg>',
+  speak: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7.5h3l4-3.5v12l-4-3.5H3z" fill="#3B45B5"/><path d="M13 7a4 4 0 0 1 0 6M15.5 4.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="#3B45B5" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  star: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5l2.3 4.8 5.2.7-3.8 3.6.9 5.2L10 14.3l-4.6 2.5.9-5.2L2.5 8l5.2-.7z" fill="none" stroke="#3B45B5" stroke-width="1.8" stroke-linejoin="round"/></svg>',
+  broom: '<svg viewBox="0 0 40 44" aria-hidden="true"><path d="M8,4 L30,28 L27,31 L5,7 Z" fill="#F0602C"/><path d="M26,26 C18,32 16,40 20,44 C30,44 38,38 40,32 C38,28 34,26 30,24 Z" fill="#FFCC3A"/><path d="M27,33 l3,8 M32,31 l5,7" stroke="#F0602C" stroke-width="1.4" stroke-linecap="round"/></svg>',
 };
 
 const $app = document.getElementById('app');
@@ -37,11 +35,22 @@ const fmtShort = s => { const d = dObj(s); return `${d.getDate()} ${MON[d.getMon
 const localDate = (t = new Date()) => `${t.getFullYear()}-${pad2(t.getMonth() + 1)}-${pad2(t.getDate())}`;
 const issueOf = sp => S.issues.find(i => i.id === sp.issueId);
 const dayLabel = iss => iss && iss.day ? `Day ${pad2(iss.day)}` : (iss ? fmtShort(iss.date) : '');
-const pairOf = sp => PAIRS[hash(sp.id) % PAIRS.length];
 
-function inked(text, a, b, cls = '') {
-  return `<span class="inked grain ${cls}" style="--ia:${a};--ib:${b}" data-t="${esc(text)}">${esc(text)}</span>`;
+
+const U = n => `calc(var(--u)*${+(+n).toFixed(2)})`;
+// a line of type printed at x/y (y = baseline) on the art's 400-unit grid
+function tx(x, y, size, cls, html, o = {}) {
+  const tr = [];
+  if (o.end) tr.push('translateX(-100%)');
+  if (o.rot) tr.push(`rotate(${o.rot}deg)`);
+  const st = `left:${U(x)};top:${U(y - size * .76)};font-size:${U(size)};` + (o.ls ? `letter-spacing:${U(o.ls)};` : '') + (o.w ? `font-weight:${o.w};` : '') +
+    (tr.length ? `transform:${tr.join(' ')};transform-origin:${o.end ? '100%' : '0'} 76%;` : '') + (o.style || '');
+  return `<span class="t ${cls}" style="${st}"${o.attr ? ' ' + o.attr : ''}>${html}</span>`;
 }
+const hot = (x, y, w, hh, attr) => `<a class="hot" style="left:${U(x)};top:${U(y)};width:${U(w)};height:${U(hh)}" ${attr}></a>`;
+const ib2 = (t, cls = '') => `<span class="ib2 ${cls}" data-t="${esc(t)}">${esc(t)}</span>`;
+const kb = (t, cls = '', st = '') => `<span class="kb ${cls}" data-t="${esc(t)}" style="${st}">${esc(t)}</span>`;
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 function toast(msg) {
   const t = h(`<div class="toast">${esc(msg)}</div>`); document.body.appendChild(t); setTimeout(() => t.remove(), 2200);
 }
@@ -75,9 +84,9 @@ function weight(sp, now) {
   if (sp.lastSeen && now - sp.lastSeen < 10 * 60e3) w *= 0.15;
   return w;
 }
-function draw(n, exclude = new Set()) {
+function draw(n, exclude = new Set(), kind = null) {
   const now = Date.now();
-  const pool = S.spells.filter(s => !exclude.has(s.id)).map(s => ({ s, w: weight(s, now) }));
+  const pool = S.spells.filter(s => !exclude.has(s.id) && (!kind || s.type === kind)).map(s => ({ s, w: weight(s, now) }));
   const out = [];
   while (out.length < n && pool.length) {
     const tot = pool.reduce((a, p) => a + p.w, 0); let r = Math.random() * tot, i = 0;
@@ -116,7 +125,7 @@ function confirmSheet(title, yes, fn) {
 function menuSheet() {
   const { sheet, close } = openSheet(`<div class="menu">
     <button data-a="paste">Paste today’s notes <span>→</span></button>
-    <button data-a="gaz">Add to the Gazette <span>→</span></button>
+    <button data-a="gaz">Hand Eon a Gazette <span>→</span></button>
     <button data-a="backup">Backup <span>↓</span></button>
     <button data-a="restore">Restore <span>↑</span></button>
   </div><div class="ver">ZINE ${VERSION} · ${BUILT} · KEPT OFFLINE, ON THIS DEVICE</div>`);
@@ -210,113 +219,80 @@ function doRestore() {
 }
 
 /* ---------- views ---------- */
-function topBar(left) {
-  return `<div class="top">${left || `<a class="logo" href="#/">Zine</a>`}<button class="menu-btn" data-menu>MENU <i></i></button></div>`;
-}
+let playedHome = false; // today's spell is stamped once per time the app is opened
 
-// where things sit on the poster, in its 400 x 552 drawing units
-const PST = { w: 400, h: 552, zines: [200, 312], slots: [[94, 205, -5], [306, 205, 5], [35, 199, 4], [365, 199, -4]] };
-let playedHome = false; // the letters fly once per time the app is opened
-
-function spellLetters(text, a, b) {
-  return text.split(' ').map(w => `<span class="word">${[...w].map(c => `<span class="lt inked" style="--ia:${a};--ib:${b}" data-t="${esc(c)}">${esc(c)}</span>`).join('')}</span>`).join(' ');
+function spellParts(sp) {
+  if (!sp) return { hd: 'TODAY’S SPELL', big: 'first spell', sub: 'Tap Zoi at the press to print today’s notes.' };
+  const iss = issueOf(sp); const hd = `TODAY’S SPELL · ${dayLabel(iss).toUpperCase()}`;
+  if (sp.type === 'trans') return { hd, big: sp.key || sp.front, sub: sp.key ? sp.front : (sp.note || '') };
+  if (sp.type === 'curse') { const ls = sp.front.split('\n').filter(Boolean); return { hd, big: ls[0] || '', sub: ls.slice(1).join(' · ') || sp.rule || '' }; }
+  return { hd, big: sp.front, sub: sp.meaning || '', cjk: true };
 }
-
-function homeSpell(sp) {
-  if (!sp) return `<div class="spellhead"><span>Today’s spell</span><span class="muted">Nothing printed yet</span></div>
-    <div class="spellline" data-line style="font-size:56px">${spellLetters('first spell', PAIRS[1][0], PAIRS[1][1])}</div>
-    <p class="spellsub">Paste today’s wrap-up from Eon and it will be printed here.</p>
-    <div class="spellrow"><button class="btn" data-paste>Paste today’s notes <span>→</span></button></div>`;
-  const [a, b] = pairOf(sp); const iss = issueOf(sp);
-  let big, sub = '';
-  if (sp.type === 'trans') { big = sp.key || sp.front; if (sp.key) sub = sp.front; }
-  else if (sp.type === 'curse') { const ls = sp.front.split('\n'); big = ls[0]; sub = ls.slice(1).join(' · '); }
-  else { big = sp.front; sub = iss && iss.partner ? `${iss.partner} said it.` : ''; }
-  const size = big.length > 22 ? 40 : big.length > 14 ? 48 : 60;
-  return `<div class="spellhead"><span>Today’s spell</span><span class="muted">${KIND[sp.type].name} · ${esc(dayLabel(iss))}</span></div>
-    <div class="spellline" data-line style="font-size:${size}px">${spellLetters(big, sp.type === 'curse' ? '#1F1D26' : a, sp.type === 'curse' ? a : b)}</div>
-    ${sub ? `<p class="spellsub">${esc(sub)}</p>` : ''}
-    <div class="spellrow"><span class="faint" style="font-size:12px">Tap the black cat to hear it</span><a class="link" href="#/flip?all=1&from=${sp.id}">Flip all ${S.spells.length} →</a></div>`;
-}
+const issueTag = i => i ? (i.day ? pad2(i.day) : fmtShort(i.date)) : '';
 
 function viewHome() {
-  const cnt = S.spells.length, iss = S.issues.length, g = S.gazette.length;
-  const recent = S.issues.slice(0, 4);
-  const prints = recent.map((i, k) => {
-    const [x, y, rot] = PST.slots[k]; const [a] = PAIRS[hash(i.id) % PAIRS.length];
-    return `<a class="clip" href="#/issue/${i.id}" style="left:${x / PST.w * 100}%;top:${y / PST.h * 100}%;--r:${rot}deg" aria-label="${esc(dayLabel(i))}"><i class="pin"></i><span class="sheetp grain" style="background:${a}"></span><span class="dn">${esc(i.day ? pad2(i.day) : fmtShort(i.date))}</span></a>`;
-  }).join('');
-  const el = h(`<div class="view home">
-    ${topBar()}
-    <h1 class="giant">Zine<span class="dash"></span></h1>
-    <div class="by"><span class="g">by </span><span class="z">Zoi</span></div>
-    <div class="poster" data-poster>
-      <img src="img/poster.webp" alt="Witch Zoi holding a stack of zines, with Eon the sparkle and a drying line">
-      ${prints}
-      <button class="whitecat" data-white aria-label="The white cat remembers an old spell"><img src="img/white-cat.webp" alt=""></button>
-    </div>
-    <section class="spell" data-spell>
-      <button class="blackcat" data-black aria-label="Hear today’s spell"><img src="img/cat-hat.webp" alt=""></button>
-      ${homeSpell(today)}
-    </section>
-    <div class="sec" style="margin-top:64px"><span>On the rack</span><span>(03)</span></div>
-    <a class="rackrow" href="#/english"><span class="pic"><img src="img/cat-hat.webp" alt="" style="height:76px"></span><span class="nm"><b>English<sup class="n">01</sup></b><small>${iss} issue${iss === 1 ? '' : 's'} · ${cnt} spell${cnt === 1 ? '' : 's'}</small></span><span class="ar">→</span></a>
-    <a class="rackrow" href="#/gazette"><span class="pic"><img src="img/eon.webp" alt="" style="width:78px"></span><span class="nm"><b>Gazette<sup class="n">02</sup></b><small>${g ? `${g} issue${g === 1 ? '' : 's'} · latest ${fmtShort(S.gazette[0].date)}` : 'Waiting for Eon'}</small></span><span class="ar">→</span></a>
-    <div class="rackrow off"><span class="pic"><img src="img/moon.webp" alt="" style="width:46px;opacity:.45"></span><span class="nm"><b>Alchemy<sup class="n">03</sup></b><small>Not printed yet</small></span></div>
-    <div class="foot"><span>Kept offline, on this device.</span><button class="chip" data-paste>Paste today</button></div>
-    <div class="ver">ZINE ${VERSION}</div>
-  </div>`);
-  el.querySelectorAll('[data-paste]').forEach(b => b.onclick = e => { e.stopPropagation(); pasteSheet(); });
-  el.querySelector('[data-black]').onclick = () => blackCat(el);
-  el.querySelector('[data-white]').onclick = () => whiteCat(el);
-  requestAnimationFrame(() => requestAnimationFrame(() => stageHome(el)));
+  const last = S.issues[0], prev = S.issues[1];
+  const d = new Date();
+  const date = `${WD[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()} · printed in four inks`.toUpperCase();
+  const no = last ? (last.day ? pad2(last.day) : pad2(S.issues.length)) : '00';
+  const p = spellParts(today);
+  const el = h(`<div class="view home"><div class="print">
+    <img class="art" src="img/home.webp" alt="Zoi's print shop at night: Zoi pulls the press, Jupiter watches, Zip on the ink shelf, Eon at the window, Juno asleep on the rug">
+    <div class="ov">
+      ${tx(24, 176, 7.2, 'k', esc(date), { ls: 1.3 })}
+      ${tx(370, 24, 13, 'k', `NO. ${no}`, { ls: 1, w: 800, rot: 90 })}
+      ${prev ? tx(45, 250, 13, 'ib', esc(issueTag(prev)), { w: 800, rot: -4 }) : ''}
+      ${last ? tx(101, 258, 13, 'ib', esc(issueTag(last)), { w: 800, rot: 3 }) : ''}
+      ${tx(31, 330, 6.6, 'ib', plural(S.spells.length, 'spell').toUpperCase(), { ls: 1.4 })}
+      <div class="spelltext" data-st>
+        <div class="hd ib">${esc(p.hd)}</div>
+        <div class="big" data-big>${ib2(p.big)}</div>
+        <div class="sub ib${p.cjk ? ' cjk' : ''}">${esc(p.sub)}</div>
+      </div>
+      ${hot(14, 280, 150, 154, 'href="#/english" aria-label="English"')}
+      ${hot(272, 262, 120, 210, 'href="#/gazette" aria-label="Gazette"')}
+      ${hot(318, 314, 68, 66, 'href="javascript:void 0" data-moon aria-label="Alchemy, asleep"')}
+      ${hot(186, 470, 176, 132, `href="#/flip?all=1" aria-label="Flip all spells"`)}
+      ${hot(222, 404, 50, 78, 'href="javascript:void 0" data-jup aria-label="Jupiter remembers an old spell"')}
+      ${hot(108, 392, 82, 216, 'href="javascript:void 0" data-paste aria-label="Print a new issue: paste today’s notes"')}
+      ${hot(108, 610, 236, 108, today ? `href="#/flip?all=1&from=${today.id}" aria-label="Today’s spell"` : 'href="javascript:void 0" data-paste')}
+      ${prev ? hot(36, 198, 46, 66, `href="#/issue/${prev.id}" aria-label="${esc(dayLabel(prev))}"`) : ''}
+      ${last ? hot(92, 206, 46, 66, `href="#/issue/${last.id}" aria-label="${esc(dayLabel(last))}"`) : ''}
+      ${hot(26, 452, 76, 200, 'href="javascript:void 0" data-menu aria-label="Menu"')}
+      ${hot(14, 742, 246, 160, last ? `href="#/issue/${last.id}" aria-label="Read the newest issue"` : 'href="#/english"')}
+      ${hot(262, 790, 90, 110, 'href="javascript:void 0" data-juno aria-label="Hear today’s spell"')}
+    </div></div></div>`);
+  el.querySelectorAll('[data-paste]').forEach(b => b.onclick = e => { e.preventDefault(); pasteSheet(); });
+  el.querySelector('[data-moon]').onclick = e => { e.preventDefault(); toast('Alchemy is still asleep. It wakes when you start it.'); };
+  el.querySelector('[data-jup]').onclick = e => { e.preventDefault(); remember(el); };
+  el.querySelector('[data-juno]').onclick = e => { e.preventDefault(); juno(el); };
+  requestAnimationFrame(() => stageHome(el));
   return el;
 }
-
-// letters fly out of the zines Zoi is holding; the black cat sits above the end of the first line and nods. Runs once.
+function fitBig(el) {
+  const big = el.querySelector('[data-big]'); if (!big) return;
+  const ov = el.querySelector('.ov'); const u = ov.clientWidth / 400;
+  let s = 38; big.style.fontSize = U(s);
+  while (big.offsetWidth > 206 * u && s > 15) { s -= 1; big.style.fontSize = U(s); }
+}
 function stageHome(el) {
-  const line = el.querySelector('[data-line]'), spell = el.querySelector('[data-spell]'), poster = el.querySelector('[data-poster]');
-  if (!line || !spell || !poster || !el.isConnected) return;
-  const letters = [...line.querySelectorAll('.lt')];
-  const sr = spell.getBoundingClientRect();
-  const top0 = letters[0].getBoundingClientRect().top;
-  const firstLine = letters.filter(l => Math.abs(l.getBoundingClientRect().top - top0) < 4);
-  const last = firstLine[firstLine.length - 1].getBoundingClientRect();
-  const cat = el.querySelector('[data-black]');
-  const catW = cat.offsetWidth;
-  const catX = Math.max(0, Math.min(sr.width - catW - 4, last.right - sr.left - catW * 0.72));
-  cat.style.left = catX + 'px';
-  const settle = () => { line.classList.add('done'); };
-  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (playedHome || reduce) { settle(); return; }
-  playedHome = true;
-  const pr = poster.getBoundingClientRect();
-  const zx = pr.left + pr.width * PST.zines[0] / PST.w, zy = pr.top + pr.height * PST.zines[1] / PST.h;
-  let endAt = 0;
-  letters.forEach((lt, i) => {
-    const r = lt.getBoundingClientRect();
-    const dx = zx - (r.left + r.width / 2), dy = zy - (r.top + r.height / 2);
-    const rot = (hash(i + 'r') % 60) - 30, delay = 120 + i * 55;
-    endAt = Math.max(endAt, delay + 760);
-    lt.animate([
-      { transform: `translate(${dx}px,${dy}px) scale(.15) rotate(${rot}deg)`, opacity: 0 },
-      { transform: `translate(${dx * .45}px,${dy * .45 - 70}px) scale(.8) rotate(${rot / 2}deg)`, opacity: 1, offset: .5 },
-      { transform: 'none', opacity: 1 },
-    ], { duration: 760, delay, easing: 'cubic-bezier(.3,.6,.3,1)', fill: 'backwards' });
-  });
-  cat.animate([{ transform: 'none' }, { transform: 'translateY(-6px) rotate(-4deg)' }, { transform: 'none' }], { duration: 360, delay: endAt, easing: 'ease-out' });
-  setTimeout(settle, endAt);
+  if (!el.isConnected) return;
+  const go = () => {
+    fitBig(el);
+    const st = el.querySelector('[data-st]');
+    if (playedHome || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+    playedHome = true;
+    [...st.children].forEach((c, i) => c.animate([{ opacity: 0, transform: 'translate(-14px,10px) scale(1.12)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: 260 + i * 160, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }));
+  };
+  (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(go);
 }
-
-function blackCat(el) {
+function juno(el) {
   if (!today) return toast('Nothing to read yet');
-  const cat = el.querySelector('[data-black]');
-  cat.animate([{ transform: 'none' }, { transform: 'translateY(-8px) scale(1.06)' }, { transform: 'none' }], { duration: 360, easing: 'ease-out' });
-  const m = h(`<span class="meow">meow</span>`); cat.appendChild(m);
-  m.animate([{ transform: 'translate(-50%,6px) scale(.6)', opacity: 0 }, { transform: 'translate(-50%,-6px) scale(1)', opacity: 1, offset: .3 }, { transform: 'translate(-50%,-18px)', opacity: 0 }], { duration: 1100, easing: 'ease-out' }).onfinish = () => m.remove();
-  setTimeout(() => speak(speakText(today)), 260);
+  const ov = el.querySelector('.ov');
+  const m = h(`<span class="meow" style="left:${U(292)};top:${U(780)}">meow</span>`); ov.appendChild(m);
+  m.animate([{ transform: 'translateY(8px) scale(.6)', opacity: 0 }, { transform: 'translateY(-6px)', opacity: 1, offset: .3 }, { transform: 'translateY(-22px)', opacity: 0 }], { duration: 1200, easing: 'ease-out' }).onfinish = () => m.remove();
+  setTimeout(() => speak(speakText(today)), 240);
 }
-
 function oldSpell() {
   const now = Date.now();
   const pool = S.spells.filter(s => !today || s.id !== today.id);
@@ -327,22 +303,16 @@ function oldSpell() {
   const list = (older.length ? older : short).slice().sort((a, b) => (a.lastSeen || 0) - (b.lastSeen || 0));
   return list[Math.floor(Math.random() * Math.min(3, list.length))];
 }
-function whiteCat(el) {
-  const poster = el.querySelector('[data-poster]'), btn = el.querySelector('[data-white]');
-  btn.animate([{ transform: 'none' }, { transform: 'translateY(-6px) rotate(-4deg)' }, { transform: 'none' }], { duration: 380, easing: 'ease-out' });
-  poster.querySelectorAll('.memory,.drop').forEach(n => n.remove());
+function remember(el) {
+  const ov = el.querySelector('.ov');
+  ov.querySelectorAll('.memory').forEach(n => n.remove());
   const sp = oldSpell();
-  if (!sp) { toast('Nothing to remember yet'); return; }
-  const [a, b] = pairOf(sp); const iss = issueOf(sp);
+  if (!sp) return toast('Jupiter has nothing to remember yet');
   let text = sp.type === 'trans' && sp.key ? sp.key : sp.front.split('\n')[0];
   if (text.length > 34) text = text.split(' ').slice(0, 5).join(' ') + '…';
-  const bub = h(`<a class="memory" href="#/flip?all=1&from=${sp.id}"><small>Remember ${esc(dayLabel(iss))}?</small>${inked(text, sp.type === 'curse' ? '#1F1D26' : a, sp.type === 'curse' ? a : b)}</a>`);
-  poster.appendChild(bub);
+  const bub = h(`<a class="memory" href="#/flip?all=1&from=${sp.id}"><small>Remember ${esc(dayLabel(issueOf(sp)))}?</small><b>${esc(text)}</b></a>`);
+  ov.appendChild(bub);
   bub.animate([{ transform: 'translateY(10px) scale(.85)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' });
-  for (let i = 0; i < 9; i++) {
-    const d = h(`<i class="drop" style="left:${10 + Math.random() * 30}%;top:${62 + Math.random() * 6}%;background:${i % 2 ? a : b}"></i>`); poster.appendChild(d);
-    d.animate([{ transform: 'translateY(0)', opacity: 1 }, { transform: `translateY(${60 + Math.random() * 50}px)`, opacity: 0 }], { duration: 900 + Math.random() * 500, delay: 120 + i * 70, easing: 'ease-in', fill: 'both' }).onfinish = () => d.remove();
-  }
   markSeen(sp);
   setTimeout(() => { if (bub.isConnected) bub.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400 }).onfinish = () => bub.remove(); }, 6000);
 }
@@ -350,16 +320,30 @@ function whiteCat(el) {
 function viewEnglish() {
   const c = { trans: 0, curse: 0, incant: 0 }; S.spells.forEach(s => c[s.type]++);
   const partners = [...new Set(S.issues.map(i => i.partner).filter(Boolean))];
-  const el = h(`<div class="view">
-    ${topBar(`<a class="back" href="#/">← Rack</a>`)}
-    <div style="display:flex;justify-content:space-between;align-items:flex-end"><h1 class="title">English<sup>01</sup></h1><img src="img/cat-hat.webp" alt="" style="height:96px;margin-bottom:2px"></div>
-    <div class="kicker" style="margin-top:12px">${S.spells.length} spell${S.spells.length === 1 ? '' : 's'} · ${S.issues.length} issue${S.issues.length === 1 ? '' : 's'}${partners.length ? ' · with ' + esc(partners.join(', ')) : ''}</div>
-    ${S.spells.length ? `<a class="btn wide" style="margin-top:22px" href="#/flip?all=1"><span>Flip all</span><span>${S.spells.length} →</span></a>` : ''}
-    ${Object.keys(KIND).map(k => `<div class="secrow"><img src="img/${KIND[k].emb}.webp" alt=""><span class="t">${KIND[k].name}</span><span class="c">${c[k]}</span></div>`).join('')}
-    <div class="sec" style="margin-top:44px"><span>Issues</span><span>(${pad2(S.issues.length)})</span></div>
-    ${S.issues.map(i => { const n = S.spells.filter(s => s.issueId === i.id).length; return `<a class="rowlink" href="#/issue/${i.id}"><span>${esc(dayLabel(i))}</span><span class="r">${esc(fmtShort(i.date))} · ${n}</span></a>`; }).join('') || `<div class="empty">No issues yet.<div style="margin-top:14px"><button class="chip" data-paste>Paste today’s notes</button></div></div>`}
+  const sub = `${plural(S.spells.length, 'spell')} · ${plural(S.issues.length, 'issue')}${partners.length ? ' · with ' + partners.join(', ') : ''}`.toUpperCase();
+  const nextDay = S.issues.length ? (Math.max(...S.issues.map(i => i.day || 0)) || S.issues.length) + 1 : 1;
+  const flipAll = S.spells.length ? 'href="#/flip?all=1"' : 'href="javascript:void 0" data-paste';
+  const tins = [['trans', 24], ['curse', 147], ['incant', 270]];
+  const el = h(`<div class="view"><div class="print">
+    <img class="art" src="img/eng-top.webp" alt="Zip's corner: a pile of printed spells under the lamp, and three tins of ink">
+    <div class="ov">
+      ${tx(24, 164, 7.6, 'k', esc(sub), { ls: 1.3 })}
+      ${tx(222, 304, 18, 'io', `${S.spells.length} →`, { w: 800, end: true, rot: -1.5, ls: -.5 })}
+      ${tins.map(([k, x]) => tx(x + 12, 500, 30, 'ib', c[k], { w: 800, ls: -1 })).join('')}
+      ${hot(14, 18, 92, 36, 'href="#/" aria-label="Back to Zine"')}
+      ${hot(338, 10, 56, 62, 'href="javascript:void 0" data-menu aria-label="Menu"')}
+      ${hot(30, 252, 214, 100, flipAll + ' aria-label="Flip all"')}
+      ${hot(236, 188, 158, 146, flipAll + ' aria-label="Zip: flip all"')}
+      ${tins.map(([k, x]) => hot(x, 406, 106, 132, c[k] ? `href="#/flip?kind=${k}" aria-label="${KIND[k].name}"` : 'href="javascript:void 0"')).join('')}
+    </div></div>
+    <div class="blue">
+      <div class="lbl"><span>ISSUES</span><span>${pad2(S.issues.length)}</span></div>
+      ${S.issues.map((i, n) => { const k = S.spells.filter(s => s.issueId === i.id).length; return `<a class="ticket" href="#/issue/${i.id}"><span class="d ib">${esc(dayLabel(i))}</span>${n === 0 ? '<span class="stamp">NEW</span>' : ''}<span class="r ib"><small>${esc(fmtLong(i.date).replace(/ · /g, ' ').toUpperCase().replace(/ \d{4}$/, ''))}</small><b>${plural(k, 'spell')}</b></span></a>`; }).join('')}
+      <button class="ticket next" data-paste style="width:100%">DAY ${pad2(nextDay)} PRINTS TONIGHT</button>
+    </div>
+    <div class="colophon">ZIP’S CORNER · ZINE ${VERSION}</div>
   </div>`);
-  el.querySelectorAll('[data-paste]').forEach(b => b.onclick = pasteSheet);
+  el.querySelectorAll('[data-paste]').forEach(b => b.onclick = e => { e.preventDefault(); pasteSheet(); });
   return el;
 }
 
@@ -370,16 +354,16 @@ function viewIssue(id) {
   let html = '';
   for (const k of Object.keys(KIND)) {
     const list = sps.filter(s => s.type === k); if (!list.length) continue;
-    html += `<div class="secrow"><img src="img/${KIND[k].emb}.webp" alt=""><span class="t">${KIND[k].name}</span><span class="c">${list.length}</span></div>`;
-    html += list.map(s => `<a class="rowlink" href="#/flip?issue=${id}&i=${sps.indexOf(s)}" style="font-size:17px"><span class="clamp">${esc(k === 'trans' && s.key ? s.key : s.front.split('\n')[0])}</span><span class="r">${s.star ? '<span class="star-mark">★</span>' : ''}${s.known ? ' known' : ''}</span></a>`).join('');
+    html += `<div class="kindhead"><img src="img/${KIND[k].emb}.webp" alt=""><b>${KIND[k].name}</b><span>${list.length}</span></div>`;
+    html += list.map(s => `<a class="ticket spellrow${s.known ? ' known' : ''}" href="#/flip?issue=${id}&i=${sps.indexOf(s)}"><span class="s ib">${esc(k === 'trans' && s.key ? s.key : s.front.split('\n')[0])}</span>${s.star ? '<span class="m">★</span>' : ''}</a>`).join('');
   }
-  const el = h(`<div class="view">
-    ${topBar(`<a class="back" href="#/english">← English<sup class="n" style="font-size:10px">01</sup></a>`)}
-    <div style="display:flex;justify-content:space-between;align-items:flex-end"><h1 class="title">${esc(dayLabel(iss))}</h1><button class="chip" data-more aria-label="More">•••</button></div>
-    <div class="kicker" style="margin-top:12px">${esc(fmtLong(iss.date))}${iss.partner ? ' · with ' + esc(iss.partner) : ''}</div>
+  const el = h(`<div class="view"><div style="height:calc(100cqw / 40)"></div><div class="blue">
+    <div class="topk"><a href="#/english">← English</a><button data-menu class="broom" aria-label="Menu">${ICON.broom}</button></div>
+    <div style="margin-top:${U(18)}">${kb(dayLabel(iss), 'bigk', `font-size:${U(92)}`)}</div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:${U(16)}"><span class="kick">${esc(fmtLong(iss.date))}${iss.partner ? ' · with ' + esc(iss.partner) : ''}</span><button class="kick" data-more aria-label="More" style="font-size:${U(14)}">•••</button></div>
     ${html}
-    <a class="btn wide" style="margin-top:30px" href="#/flip?issue=${id}&i=0"><span>Flip this issue</span><span>${sps.length} →</span></a>
-  </div>`);
+    <a class="pill" href="#/flip?issue=${id}&i=0"><span>Flip this issue</span><span>${sps.length} →</span></a>
+  </div><div class="colophon">PRINTED AT NIGHT BY ZOI THE WITCH</div></div>`);
   el.querySelector('[data-more]').onclick = () => {
     const { sheet, close } = openSheet(`<div class="menu"><button data-del>Delete this issue <span>×</span></button></div>`);
     sheet.querySelector('[data-del]').onclick = () => { close(); confirmSheet(`Delete ${dayLabel(iss)} and its ${sps.length} spells?`, 'Delete', async () => { await db.delMany('spells', sps.map(s => s.id)); await db.del('issues', id); await load(); pickToday(); location.hash = '#/english'; }); };
@@ -389,72 +373,75 @@ function viewIssue(id) {
 
 /* ---------- flip ---------- */
 function cardHTML(sp) {
-  const [a, b] = pairOf(sp); const iss = issueOf(sp);
-  const r = rnd(hash(sp.id)); const tilt = ((r() - .5) * 2.2).toFixed(2);
+  const iss = issueOf(sp);
+  const r = rnd(hash(sp.id)); const tilt = ((r() - .5) * 2.4).toFixed(2);
   const day = esc(dayLabel(iss)).toUpperCase();
+  const tapes = sp.star ? '<span class="tapes"><i></i><i></i></span>' : '';
   if (sp.type === 'trans') {
     let sentence = esc(sp.front);
-    if (sp.key) { const i = sp.front.toLowerCase().indexOf(sp.key.toLowerCase()); if (i >= 0) sentence = esc(sp.front.slice(0, i)) + inked(sp.front.slice(i, i + sp.key.length), a, b) + esc(sp.front.slice(i + sp.key.length)); }
-    return `<div class="card tissue" style="transform:rotate(${tilt}deg)"><span class="tape l"></span><span class="tape r"></span>${sp.star ? '<span class="tape x"></span>' : ''}
-      <div class="lab"><span style="color:${a}">TRANSFIGURATION</span><span class="muted">${day}</span></div>
-      <div class="big inkwrap">${sentence}</div>
-      ${sp.note ? `<div class="note">${esc(sp.note)}</div>` : ''}
-      <img class="emb" src="img/zip.webp" alt="">
-      ${sp.said ? `<div class="said"><b>YOU SAID</b><s>${esc(sp.said)}</s></div>` : ''}
+    if (sp.key) { const i = sp.front.toLowerCase().indexOf(sp.key.toLowerCase()); if (i >= 0) sentence = esc(sp.front.slice(0, i)) + `<span class="hl">${esc(sp.front.slice(i, i + sp.key.length))}</span>` + esc(sp.front.slice(i + sp.key.length)); }
+    const n = sp.front.length; const fs = n <= 40 ? 38 : n <= 70 ? 32 : n <= 100 ? 27 : 23;
+    return `<div class="card" style="transform:rotate(${tilt}deg)">${tapes}
+      <div class="lab ib"><span>TRANSFIGURATION</span><span>${day}</span></div>
+      <div class="big ib" style="font-size:${fs}px">${sentence}</div>
+      ${sp.note ? `<div class="note ib">${esc(sp.note)}</div>` : ''}
+      <img class="emb" src="img/zip-cape.webp" alt="">
+      ${sp.said ? `<div class="said ib"><b>YOU SAID</b><s>${esc(sp.said)}</s></div>` : ''}
     </div>`;
   }
   if (sp.type === 'curse') {
     const lines = sp.front.split('\n').filter(Boolean);
-    return `<div class="card curse" style="transform:rotate(${tilt}deg)">${sp.star ? '<span class="tape x" style="z-index:5"></span>' : ''}
-      <div class="field grain" style="--fa:${FIELDS[hash(sp.id + 'f') % FIELDS.length]}"></div><div class="corner grain"></div>
-      <span class="shoe"><img src="img/horseshoe.webp" alt=""><img class="glint" src="img/star-y.webp" alt=""></span>
-      <div class="inner">
-        <div class="lab"><span>COUNTER-CURSE</span><span style="opacity:.7">${day}</span></div>
-        <div class="rights inkwrap${lines.length > 2 || lines.some(l => l.length > 18) ? ' many' : ''}">${lines.map(l => `<div>${inked(l, '#1F1D26', a)}</div>`).join('')}</div>
-        ${sp.rule ? `<div class="rule">${esc(sp.rule)}</div>` : ''}
-        ${sp.note ? `<div class="expl" data-expl>${esc(sp.note)}</div>` : ''}
-      </div>
+    const m = Math.max(...lines.map(l => l.length)); const fs = lines.length > 4 ? 21 : m <= 18 ? 30 : m <= 26 ? 25 : 21;
+    return `<div class="card curse" style="transform:rotate(${tilt}deg)">${tapes}
+      <div class="lab"><span>COUNTER-CURSE</span><span>${day}</span></div>
+      <div class="rights" style="font-size:${fs}px">${lines.map(l => `<div>${esc(l)}</div>`).join('')}</div>
+      ${sp.rule ? `<div class="rule">${esc(sp.rule)}</div>` : ''}
+      ${sp.note ? `<div class="expl" data-expl>${esc(sp.note)}</div>` : ''}
+      <div class="corner"></div>
       ${sp.said ? `<div class="wrong"><b>THE CURSE</b>${esc(sp.said)}</div>` : ''}
+      <img class="emb" src="img/shoe.webp" alt="">
     </div>`;
   }
-  const seeds = Array.from({ length: 14 }, (_, i) => {
-    const side = i % 3; const rot = Math.round(r() * 180);
-    const pos = side === 0 ? `left:${30 + r() * 62}%;bottom:${3 + r() * 5}%` : side === 1 ? `top:${14 + r() * 60}%;left:${3 + r() * 4}%` : `top:${14 + r() * 66}%;right:${3 + r() * 4}%`;
-    return `<i class="grain" style="${pos};transform:rotate(${rot}deg)"></i>`;
-  }).join('');
-  return `<div class="card tissue incant" style="transform:rotate(${tilt}deg);--ia:${a}"><span class="tape l"></span><span class="tape r"></span>${sp.star ? '<span class="tape x"></span>' : ''}
-    <div class="seeds">${seeds}</div>
-    <div class="lab"><span style="color:${a}">INCANTATION</span><span class="muted">${iss && iss.partner ? esc(iss.partner).toUpperCase() + ' · ' : ''}${day}</span></div>
-    <div class="phrase inkwrap">${inked(sp.front, a, b)}</div>
-    <div class="mean">${esc(sp.meaning || '')}</div>
-    <div style="margin-top:auto;display:flex;align-items:flex-end;justify-content:space-between"><img src="img/mandrake.webp" alt="" style="width:58px"><span class="faint" style="font-size:12px">${iss && iss.partner ? esc(iss.partner) + ' said it' : ''}</span></div>
+  const n = sp.front.length; const fs = n <= 12 ? 52 : n <= 22 ? 44 : n <= 34 ? 36 : 29;
+  const specks = Array.from({ length: 10 }, (_, k) => `<i style="left:${(k % 2 ? 90 + r() * 5 : 3 + r() * 4).toFixed(1)}%;top:${(14 + r() * 70).toFixed(1)}%;transform:rotate(${Math.round(r() * 180)}deg)"></i>`).join('');
+  return `<div class="card incant" style="transform:rotate(${tilt}deg)">${tapes}
+    <span class="specks">${specks}</span>
+    <div class="lab ib"><span>INCANTATION</span><span>${iss && iss.partner ? esc(iss.partner).toUpperCase() + ' · ' : ''}${day}</span></div>
+    <div class="phrase" style="font-size:${fs}px">${ib2(sp.front)}</div>
+    <div class="mean ib">${esc(sp.meaning || '')}</div>
+    <img class="emb" src="img/mandrake2.webp" alt="">
+    ${iss && iss.partner ? `<span class="who ib">${esc(iss.partner)} said it</span>` : ''}
   </div>`;
 }
 
 function viewFlip(params) {
-  let deck = [], idx = 0, mode = 'all';
+  let deck = [], idx = 0, mode = 'all', kindF = null;
   if (params.get('issue')) {
     mode = 'issue';
     deck = S.spells.filter(s => s.issueId === params.get('issue')).sort((a, b) => ORDER[a.type] - ORDER[b.type] || a.order - b.order);
     idx = Math.min(+params.get('i') || 0, deck.length - 1);
+  } else if (params.get('kind')) {
+    mode = 'kind'; kindF = params.get('kind');
+    deck = draw(40, new Set(), kindF);
   } else {
     const first = S.spells.find(s => s.id === params.get('from'));
     deck = first ? [first, ...draw(29, new Set([first.id]))] : draw(30);
   }
   if (!deck.length) { location.hash = '#/'; return h('<div></div>'); }
   const el = h(`<div class="flip">
-    <div class="bar"><button class="back" data-close aria-label="Close" style="width:44px">${ICON.x}</button><span class="kicker" data-count></span></div>
+    <div class="bar"><button data-close aria-label="Close">✕</button><span data-count></span></div>
     <div class="deck" data-deck></div>
     <div class="tools">
-      <button class="round" data-star aria-label="Star">${ICON.star}</button>
-      <button class="round" data-speak aria-label="Hear it">${ICON.speak}</button>
+      <button class="st star" data-star aria-label="Star">${ICON.star}</button>
+      <button class="st speak" data-speak aria-label="Hear it">${ICON.speak}</button>
       <span class="sp"></span>
-      <button class="chip" data-known>Know it</button>
-      <button class="chip" data-edit aria-label="Edit">•••</button>
+      <button class="know" data-known>Know it</button>
+      <button class="more" data-edit aria-label="Edit">•••</button>
     </div>
-    <div class="hint">Swipe for the next one · tap to hear it</div>
+    <div class="hint">SWIPE FOR THE NEXT · TAP TO HEAR IT</div>
   </div>`);
   const deckEl = el.querySelector('[data-deck]');
+  const setKnown = on => { const b = el.querySelector('[data-known]'); b.classList.toggle('on', on); b.textContent = on ? 'Known' : 'Know it'; };
   const cur = () => deck[idx];
   function paint(dir = 0) {
     const sp = cur();
@@ -463,18 +450,17 @@ function viewFlip(params) {
     if (dir) { node.style.opacity = '0'; node.style.transform = `${base} translateX(${dir * 40}px)`; }
     deckEl.innerHTML = ''; deckEl.appendChild(node);
     if (dir) requestAnimationFrame(() => requestAnimationFrame(() => { node.style.opacity = '1'; node.style.transform = base; }));
-    el.querySelector('[data-count]').textContent = mode === 'issue' ? `${dayLabel(issueOf(sp)).toUpperCase()} · ${pad2(idx + 1)} / ${pad2(deck.length)}` : `ENGLISH · ${pad2(idx + 1)}`;
+    el.querySelector('[data-count]').textContent = mode === 'issue' ? `${dayLabel(issueOf(sp)).toUpperCase()} · ${pad2(idx + 1)} / ${pad2(deck.length)}` : mode === 'kind' ? `${KIND[kindF].name.toUpperCase()} · ${pad2(idx + 1)}` : `ENGLISH · ${pad2(idx + 1)}`;
     el.querySelector('[data-star]').classList.toggle('on', !!sp.star);
-    el.querySelector('[data-known]').classList.toggle('on', !!sp.known);
+    setKnown(!!sp.known);
     const ex = node.querySelector('[data-expl]'); if (ex) ex.onclick = e => { e.stopPropagation(); ex.classList.toggle('open'); };
-    const gl = node.querySelector('.glint'); if (gl) gl.animate([{ transform: 'scale(0) rotate(0)', opacity: 0 }, { transform: 'scale(1.2) rotate(40deg)', opacity: 1, offset: .5 }, { transform: 'scale(0) rotate(80deg)', opacity: 0 }], { duration: 900, delay: 350, easing: 'ease-out', fill: 'both' });
     markSeen(sp);
   }
   function go(d) {
     const n = idx + d;
     if (n < 0) return bounce();
     if (n >= deck.length) {
-      if (mode === 'all') { deck.push(...draw(20, new Set(deck.slice(-15).map(s => s.id)))); }
+      if (mode !== 'issue') { const more = draw(20, new Set(deck.slice(-15).map(s => s.id)), kindF); if (!more.length) return bounce(); deck.push(...more); }
       else return bounce();
     }
     idx = Math.min(n, deck.length - 1); paint(d);
@@ -502,17 +488,17 @@ function viewFlip(params) {
     const s = cur(); s.star = !s.star; s.updatedAt = Date.now(); await db.put('spells', s);
     el.querySelector('[data-star]').classList.toggle('on', s.star);
     const c = deckEl.firstElementChild; if (!c) return;
-    if (s.star) { const t = h('<span class="tape x" style="z-index:5"></span>'); c.appendChild(t); t.animate([{ transform: 'translate(-50%,-40px) rotate(-30deg)', opacity: 0 }, { transform: 'translate(-50%,0) rotate(-6deg)', opacity: 1 }], { duration: 360, easing: 'cubic-bezier(.2,.8,.2,1)' }); }
-    else c.querySelectorAll('.tape.x').forEach(t => t.remove());
+    if (s.star) { const t = h('<span class="tapes"><i></i><i></i></span>'); c.prepend(t); t.querySelectorAll('i').forEach((i, k) => i.animate([{ opacity: 0, translate: `0 -30px` }, { opacity: .82, translate: '0 0' }], { duration: 340, delay: k * 90, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' })); }
+    else c.querySelectorAll('.tapes').forEach(t => t.remove());
   };
   el.querySelector('[data-known]').onclick = async () => {
     const s = cur(); s.known = !s.known; s.updatedAt = Date.now(); await db.put('spells', s);
-    el.querySelector('[data-known]').classList.toggle('on', s.known);
+    setKnown(s.known);
     const c = deckEl.firstElementChild;
     if (s.known && c) {
       const base = c.style.transform;
       c.animate([{ transform: base }, { transform: `${base} scale(.42) rotate(-10deg)`, offset: .35 }, { transform: 'translate(70vw,-80vh) scale(.08) rotate(32deg)', opacity: 0 }], { duration: 760, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' }).onfinish = () => go(1);
-    } else toast('Back on the wall');
+    } else toast('Back in the pile');
   };
   el.querySelector('[data-edit]').onclick = () => editSheet(cur(), deleted => {
     if (deleted) { deck.splice(idx, 1); if (!deck.length) { location.hash = '#/'; return; } idx = Math.min(idx, deck.length - 1); }
@@ -536,7 +522,7 @@ function pickGazette() {
       await db.put('gazette', g); last = g;
     }
     inp.remove(); await load();
-    if (last) { toast(files.length > 1 ? `${files.length} issues delivered` : 'Delivered by Eon'); location.hash = '#/gazette/' + last.id; render(); }
+    if (last) { toast(files.length > 1 ? `${files.length} issues delivered` : 'Eon filed it'); location.hash = '#/gazette/' + last.id; render(); }
   };
   inp.click();
 }
@@ -545,30 +531,36 @@ const blobUrl = g => { if (!urls.has(g.id)) urls.set(g.id, URL.createObjectURL(g
 
 function viewGazette(id) {
   const g = S.gazette.find(x => x.id === id) || S.gazette[0];
-  const el = h(`<div class="view">
-    ${topBar(`<a class="back" href="#/">← Rack</a>`)}
-    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px">
-      <h1 class="title" style="font-size:clamp(60px,19vw,120px)">Gazette<sup>02</sup></h1>
-      <img src="img/eon.webp" alt="Eon" style="width:104px;margin-bottom:-2px">
+  const el = h(`<div class="view"><div class="print">
+    <img class="art" src="img/gaz-top.webp" alt="Eon flies in with the Gazette on a line">
+    <div class="ov">
+      ${tx(24, 162, 7.6, 'k', g ? esc(fmtLong(g.date).toUpperCase()) + ' · ZOI ART MUSE' : 'NOTHING DELIVERED YET', { ls: 1.3 })}
+      ${hot(14, 18, 92, 36, 'href="#/" aria-label="Back to Zine"')}
+      ${hot(338, 10, 56, 62, 'href="javascript:void 0" data-menu aria-label="Menu"')}
+      ${hot(300, 120, 94, 104, 'href="javascript:void 0" data-add aria-label="Hand Eon a new issue"')}
+    </div></div>
+    <div class="blue" style="padding-top:0;display:flow-root">
+      <div class="gsheet"><i class="peg" style="left:12%"></i><i class="peg" style="right:12%"></i><div data-reader></div></div>
+      <div data-pager></div>
+      <div class="lbl" style="margin-top:${U(34)}"><span>${S.gazette.length > 1 ? 'BACK ISSUES' : ''}</span><span>${S.gazette.length > 1 ? pad2(S.gazette.length) : ''}</span></div>
+      <div class="line2" style="${S.gazette.length > 1 ? '' : 'visibility:hidden'}"><svg viewBox="0 0 400 26" preserveAspectRatio="none"><path d="M0,6 Q200,22 400,4" fill="none" stroke="#F6F2E8" stroke-width="1.5"/></svg></div>
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:${U(10)};margin-top:${U(-14)}">
+        <div class="backs">${S.gazette.length > 1 ? S.gazette.map(x => `<button data-g="${x.id}"><i class="peg"></i><div class="th${g && x.id === g.id ? ' cur' : ''}" style="background-image:url(${blobUrl(x)})"></div><span>${esc(fmtShort(x.date).toUpperCase())}</span></button>`).join('') : ''}</div>
+        <button data-add style="width:${U(134)};flex:none;margin-top:${U(10)}" aria-label="Add an issue"><img src="img/envelope.webp" alt="+ Add an issue"></button>
+      </div>
     </div>
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px">
-      <span class="kicker" style="color:var(--blue)">${g ? esc(fmtLong(g.date)) : 'No issues yet'}</span>
-      <span style="display:flex;gap:8px">${g ? '<button class="chip" data-more aria-label="More">•••</button>' : ''}<button class="chip" data-add>Add an issue</button></span>
-    </div>
-    <div data-reader></div>
-    ${S.gazette.length > 1 ? `<div class="sec" style="margin-top:36px"><span>Back issues</span><span>(${pad2(S.gazette.length)})</span></div>
-    <div class="backs">${S.gazette.map(x => `<button data-g="${x.id}"><div class="th${g && x.id === g.id ? ' cur' : ''}" style="background-image:url(${blobUrl(x)})"></div><span>${esc(fmtShort(x.date))}</span></button>`).join('')}</div>` : ''}
+    <div class="colophon">DELIVERED BY EON · ZINE</div>
   </div>`);
-  el.querySelector('[data-add]').onclick = pickGazette;
+  el.querySelectorAll('[data-add]').forEach(b => b.onclick = e => { e.preventDefault(); pickGazette(); });
   el.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { location.hash = '#/gazette/' + b.dataset.g; });
   const reader = el.querySelector('[data-reader]');
-  if (!g) { reader.innerHTML = `<div class="empty">Save the magazine page from Gemini to Photos,<br>then add it here. Eon will file it.</div>`; return el; }
+  if (!g) { reader.innerHTML = `<div class="ib" style="padding:${U(40)} ${U(18)};text-align:center;font-family:var(--display);font-weight:700;font-size:${U(13)};line-height:1.5">Save the magazine page from Gemini to Photos, then hand it to Eon: tap him, or the envelope.</div>`; return el; }
   const spread = g.w > g.h * 1.15;
   let page = 0; const pages = spread ? 2 : 1;
-  reader.innerHTML = `<div class="reader"><div class="pagebox" style="aspect-ratio:${spread ? g.w / 2 : g.w} / ${g.h}"><img src="${blobUrl(g)}" alt="Gazette page" style="${spread ? 'width:200%;left:0' : 'width:100%;left:0'}"></div>
-    <div class="pager"><span class="dots">${pages > 1 ? '<i class="on"></i><i></i>' : ''}<span style="margin-left:6px" data-pn>${pages > 1 ? '1 / 2' : ''}</span></span><span>Tap for the spread</span></div></div>`;
+  reader.innerHTML = `<div class="pagebox" style="aspect-ratio:${spread ? g.w / 2 : g.w} / ${g.h}"><img src="${blobUrl(g)}" alt="Gazette page" style="${spread ? 'width:200%;left:0' : 'width:100%;left:0'}"></div>`;
+  el.querySelector('[data-pager]').innerHTML = `<div class="pager"><span class="dots">${pages > 1 ? '<i class="on"></i><i></i>' : ''}<span style="margin-left:8px" data-pn>${pages > 1 ? '1 / 2' : ''}</span></span><span class="tip" style="margin-left:auto">TAP FOR THE SPREAD</span><button data-more aria-label="Edit this issue" style="color:var(--paper);font-weight:800;font-size:${U(15)};letter-spacing:.1em;padding:0 0 0 ${U(10)}">•••</button></div>`;
   const box = reader.querySelector('.pagebox'), img = box.querySelector('img');
-  const setPage = p => { page = Math.max(0, Math.min(pages - 1, p)); img.style.left = `-${page * 100}%`; reader.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i === page)); const pn = reader.querySelector('[data-pn]'); if (pages > 1) pn.textContent = `${page + 1} / 2`; };
+  const setPage = p => { page = Math.max(0, Math.min(pages - 1, p)); img.style.left = `-${page * 100}%`; el.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i === page)); const pn = el.querySelector('[data-pn]'); if (pages > 1) pn.textContent = `${page + 1} / 2`; };
   let sx = 0, mv = false;
   box.addEventListener('pointerdown', e => { sx = e.clientX; mv = false; });
   box.addEventListener('pointermove', e => { if (Math.abs(e.clientX - sx) > 8) mv = true; });
@@ -585,7 +577,7 @@ function viewGazette(id) {
   return el;
 }
 function openSpread(g) {
-  const ov = h(`<div class="spread"><button class="x" aria-label="Close">${ICON.x}</button><img src="${blobUrl(g)}" alt="Gazette spread"></div>`);
+  const ov = h(`<div class="spread"><button class="x" aria-label="Close">✕</button><img src="${blobUrl(g)}" alt="Gazette spread"></div>`);
   document.body.appendChild(ov);
   ov.querySelector('.x').onclick = () => ov.remove();
   let lastTap = 0;
@@ -607,7 +599,7 @@ function render() {
   else if (parts[0] === 'gazette') v = viewGazette(parts[1]);
   else v = viewHome();
   $app.innerHTML = ''; $app.appendChild(v);
-  const mb = v.querySelector('[data-menu]'); if (mb) mb.onclick = menuSheet;
+  v.querySelectorAll('[data-menu]').forEach(b => b.onclick = e => { e.preventDefault(); menuSheet(); });
   if (parts[0] !== 'flip') window.scrollTo(0, 0);
 }
 document.addEventListener('keydown', e => flipState && flipState.key(e));
