@@ -1,7 +1,7 @@
 import * as db from './db.js';
 import { parseSummary } from './parse.js';
 
-export const VERSION = 'v2.2';
+export const VERSION = 'v2.3';
 export const BUILT = '2026-12-15';
 
 const KIND = {
