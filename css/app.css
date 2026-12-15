@@ -3,7 +3,7 @@
 
 /* Zine v3: one riso print. Four inks; paper shows only where there is light, a sheet, or knocked-out type. */
 :root{
-  --paper:#F6F2E8;--B:#3B45B5;--A:#4DB3E0;--O:#F0602C;--Y:#FFCC3A;
+  --paper:#EEEBE3;--B:#3B45B5;--A:#4DB3E0;--O:#F0602C;--Y:#FFCC3A;
   --navy:#22358F;   /* aqua over blue */
   --maroon:#4A2530; /* blue over orange */
   --display:'Inter Tight','PingFang SC','Noto Sans CJK SC',-apple-system,system-ui,sans-serif;

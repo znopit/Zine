@@ -1,7 +1,7 @@
 import * as db from './db.js';
 import { parseSummary } from './parse.js';
 
-export const VERSION = 'v3.0';
+export const VERSION = 'v3.1';
 export const BUILT = '2026-12-15';
 
 const KIND = {
@@ -266,7 +266,6 @@ function viewHome() {
   el.querySelector('[data-moon]').onclick = e => { e.preventDefault(); toast('Alchemy is still asleep. It wakes when you start it.'); };
   el.querySelector('[data-jup]').onclick = e => { e.preventDefault(); remember(el); };
   el.querySelector('[data-juno]').onclick = e => { e.preventDefault(); juno(el); };
-  requestAnimationFrame(() => stageHome(el));
   return el;
 }
 function fitBig(el) {
@@ -543,7 +542,7 @@ function viewGazette(id) {
       <div class="gsheet"><i class="peg" style="left:12%"></i><i class="peg" style="right:12%"></i><div data-reader></div></div>
       <div data-pager></div>
       <div class="lbl" style="margin-top:${U(34)}"><span>${S.gazette.length > 1 ? 'BACK ISSUES' : ''}</span><span>${S.gazette.length > 1 ? pad2(S.gazette.length) : ''}</span></div>
-      <div class="line2" style="${S.gazette.length > 1 ? '' : 'visibility:hidden'}"><svg viewBox="0 0 400 26" preserveAspectRatio="none"><path d="M0,6 Q200,22 400,4" fill="none" stroke="#F6F2E8" stroke-width="1.5"/></svg></div>
+      <div class="line2" style="${S.gazette.length > 1 ? '' : 'visibility:hidden'}"><svg viewBox="0 0 400 26" preserveAspectRatio="none"><path d="M0,6 Q200,22 400,4" fill="none" stroke="#EEEBE3" stroke-width="1.5"/></svg></div>
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:${U(10)};margin-top:${U(-14)}">
         <div class="backs">${S.gazette.length > 1 ? S.gazette.map(x => `<button data-g="${x.id}"><i class="peg"></i><div class="th${g && x.id === g.id ? ' cur' : ''}" style="background-image:url(${blobUrl(x)})"></div><span>${esc(fmtShort(x.date).toUpperCase())}</span></button>`).join('') : ''}</div>
         <button data-add style="width:${U(134)};flex:none;margin-top:${U(10)}" aria-label="Add an issue"><img src="img/envelope.webp" alt="+ Add an issue"></button>
@@ -598,10 +597,22 @@ function render() {
   else if (parts[0] === 'flip') v = viewFlip(params);
   else if (parts[0] === 'gazette') v = viewGazette(parts[1]);
   else v = viewHome();
+  const token = ++renderToken;
+  // swap only once the new page's pictures are decoded, so it never flashes empty
+  const imgs = [...v.querySelectorAll('img')];
+  const ready = Promise.race([Promise.all(imgs.map(i => i.decode ? i.decode().catch(() => {}) : 0)), new Promise(r => setTimeout(r, 700))]);
+  ready.then(() => { if (token !== renderToken) return; swap(v, parts); });
+}
+let renderToken = 0;
+function swap(v, parts) {
   $app.innerHTML = ''; $app.appendChild(v);
   v.querySelectorAll('[data-menu]').forEach(b => b.onclick = e => { e.preventDefault(); menuSheet(); });
   if (parts[0] !== 'flip') window.scrollTo(0, 0);
+  if (parts[0] !== 'flip' && v.classList.contains('home')) requestAnimationFrame(() => stageHome(v));
 }
+// keep every picture decoded in memory for the whole visit
+const ART = ['home', 'eng-top', 'gaz-top', 'flip-bg', 'tile', 'zip-cape', 'shoe', 'mandrake2', 'envelope'].map(n => { const i = new Image(); i.src = `img/${n}.webp`; return i; });
+function warmArt() { return Promise.all(ART.map(i => i.decode().catch(() => {}))); }
 document.addEventListener('keydown', e => flipState && flipState.key(e));
 window.addEventListener('hashchange', render);
 
@@ -626,5 +637,6 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 
 (async function start() {
   try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {}
+  await Promise.race([warmArt(), new Promise(r => setTimeout(r, 1500))]);
   await load(); pickToday(true); render();
 })();
