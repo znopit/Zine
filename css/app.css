@@ -65,11 +65,11 @@ sup.n{font-size:.42em;letter-spacing:0;margin-left:2px;font-weight:500}
 .poster{position:relative;margin:6px calc(var(--pad) * -1) 0;aspect-ratio:400/552}
 .poster>img{width:100%;height:100%}
 .clip{position:absolute;width:13%;transform:translate(-50%,-6px) rotate(var(--r));transform-origin:50% 0;display:block}
-.clip .pin{position:absolute;left:50%;top:-4px;width:5px;height:14px;margin-left:-2.5px;background:var(--k);z-index:2}
+.clip .pin{position:absolute;left:50%;top:-5px;width:6px;height:13px;margin-left:-3px;background:var(--yellow);mix-blend-mode:multiply;z-index:2}
 .clip .sheetp{display:block;width:100%;aspect-ratio:3/4;mix-blend-mode:multiply;opacity:.92}
 .clip .dn{position:absolute;left:0;right:0;top:34%;text-align:center;font-family:var(--spell);font-size:clamp(13px,4.4vw,19px);color:var(--k);mix-blend-mode:multiply}
-.whitecat{position:absolute;left:24.5%;top:83.6%;width:22%;padding:0;border:0;background:none}
-.memory{position:absolute;left:3%;bottom:17.5%;max-width:64%;background:rgba(251,249,243,.94);padding:10px 14px 12px;border-radius:18px 18px 18px 4px;box-shadow:0 10px 18px -12px rgba(20,20,20,.5);z-index:3;font-size:22px;line-height:1.05}
+.whitecat{position:absolute;left:24%;top:77.4%;width:18.5%;padding:0;border:0;background:none}
+.memory{position:absolute;left:3%;bottom:23.5%;max-width:64%;background:rgba(251,249,243,.94);padding:10px 14px 12px;border-radius:18px 18px 18px 4px;box-shadow:0 10px 18px -12px rgba(20,20,20,.5);z-index:3;font-size:22px;line-height:1.05}
 .memory small{display:block;font-family:var(--display);font-size:10px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
 .drop{position:absolute;width:5px;height:7px;border-radius:50%;z-index:2;pointer-events:none}
 
@@ -83,8 +83,6 @@ sup.n{font-size:.42em;letter-spacing:0;margin-left:2px;font-weight:500}
 .spellrow{margin-top:18px;display:flex;justify-content:space-between;align-items:center;gap:10px}
 .blackcat{position:absolute;left:auto;right:16px;top:-104px;width:72px;padding:0;border:0;background:none;z-index:2}
 .blackcat img{width:100%}
-.paw{position:absolute;width:26px;opacity:0;z-index:3;pointer-events:none}
-.paw.on{opacity:1}
 .meow{position:absolute;left:50%;top:-14px;font-family:var(--spell);font-size:18px;color:var(--pink);white-space:nowrap;pointer-events:none}
 
 .rackrow{display:flex;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid var(--hair)}

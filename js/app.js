@@ -1,7 +1,7 @@
 import * as db from './db.js';
 import { parseSummary } from './parse.js';
 
-export const VERSION = 'v2';
+export const VERSION = 'v2.1';
 export const BUILT = '2026-12-15';
 
 const KIND = {
@@ -257,7 +257,6 @@ function viewHome() {
     </div>
     <section class="spell" data-spell>
       <button class="blackcat" data-black aria-label="Hear today’s spell"><img src="img/cat-hat.webp" alt=""></button>
-      <img class="paw" data-paw src="img/paw.webp" alt="">
       ${homeSpell(today)}
     </section>
     <div class="sec" style="margin-top:64px"><span>On the rack</span><span>(03)</span></div>
@@ -274,7 +273,7 @@ function viewHome() {
   return el;
 }
 
-// letters fly out of the zines Zoi is holding, then the cat puts a paw on the last one. Runs once.
+// letters fly out of the zines Zoi is holding; the black cat sits above the end of the first line and nods. Runs once.
 function stageHome(el) {
   const line = el.querySelector('[data-line]'), spell = el.querySelector('[data-spell]'), poster = el.querySelector('[data-poster]');
   if (!line || !spell || !poster || !el.isConnected) return;
@@ -283,13 +282,11 @@ function stageHome(el) {
   const top0 = letters[0].getBoundingClientRect().top;
   const firstLine = letters.filter(l => Math.abs(l.getBoundingClientRect().top - top0) < 4);
   const last = firstLine[firstLine.length - 1].getBoundingClientRect();
-  const cat = el.querySelector('[data-black]'), paw = el.querySelector('[data-paw]');
+  const cat = el.querySelector('[data-black]');
   const catW = cat.offsetWidth;
   const catX = Math.max(0, Math.min(sr.width - catW - 4, last.right - sr.left - catW * 0.72));
   cat.style.left = catX + 'px';
-  paw.style.left = (last.left - sr.left + last.width / 2 - 13) + 'px';
-  paw.style.top = (last.top - sr.top - 16) + 'px';
-  const settle = () => { line.classList.add('done'); paw.classList.add('on'); };
+  const settle = () => { line.classList.add('done'); };
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (playedHome || reduce) { settle(); return; }
   playedHome = true;
@@ -307,8 +304,7 @@ function stageHome(el) {
       { transform: 'none', opacity: 1 },
     ], { duration: 760, delay, easing: 'cubic-bezier(.3,.6,.3,1)', fill: 'backwards' });
   });
-  paw.animate([{ transform: 'translateY(-34px) rotate(-18deg)', opacity: 0 }, { transform: 'translateY(4px) rotate(4deg)', opacity: 1, offset: .7 }, { transform: 'none', opacity: 1 }],
-    { duration: 420, delay: endAt, easing: 'ease-out', fill: 'backwards' });
+  cat.animate([{ transform: 'none' }, { transform: 'translateY(-6px) rotate(-4deg)' }, { transform: 'none' }], { duration: 360, delay: endAt, easing: 'ease-out' });
   setTimeout(settle, endAt);
 }
 

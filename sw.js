@@ -1,9 +1,9 @@
 // Always ask GitHub for the newest copy first (bypassing its 10-minute cache);
 // the cache is only the offline copy. Bump VERSION with each release.
-const VERSION = 'zine-v2';
+const VERSION = 'zine-v2.1';
 const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/db.js', 'js/parse.js', 'manifest.webmanifest',
   'fonts/InterTight.woff2', 'fonts/Inter.woff2', 'fonts/BagelFatOne.woff2',
-  'img/grain.png', 'img/paper.png', 'img/poster.webp', 'img/white-cat.webp', 'img/cat-hat.webp', 'img/paw.webp', 'img/eon.webp',
+  'img/grain.png', 'img/paper.png', 'img/poster.webp', 'img/white-cat.webp', 'img/cat-hat.webp', 'img/eon.webp',
   'img/zip.webp', 'img/horseshoe.webp', 'img/mandrake.webp', 'img/moon.webp', 'img/star-y.webp',
   'img/icon-180.png', 'img/icon-192.png', 'img/icon-512.png'];
 self.addEventListener('install', e => {
