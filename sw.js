@@ -1,6 +1,6 @@
 // Always ask GitHub for the newest copy first (bypassing its 10-minute cache);
 // the cache is only the offline copy. Bump VERSION with each release.
-const VERSION = 'zine-v3.3';
+const VERSION = 'zine-v3.4';
 const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/db.js', 'js/parse.js', 'manifest.webmanifest',
   'fonts/InterTight.woff2', 'fonts/Inter.woff2',
   'img/grain.png', 'img/home.webp', 'img/eng-top.webp', 'img/gaz-top.webp', 'img/flip-bg.webp', 'img/tile.webp',

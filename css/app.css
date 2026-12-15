@@ -20,7 +20,7 @@ a{color:inherit;text-decoration:none}
 img{display:block;max-width:100%;-webkit-user-drag:none;user-select:none;-webkit-user-select:none}
 
 /* ---------- the print: art + live type, measured in the art's own 400-unit grid ---------- */
-.view{max-width:none;margin:0 auto;padding-bottom:calc(var(--safe-b) + 8px);container-type:inline-size}
+.view{max-width:680px;margin:0 auto;padding-bottom:calc(var(--safe-b) + 8px);container-type:inline-size}
 .print{position:relative}
 .print > .art{width:100%;height:auto}
 .ov{position:absolute;inset:0;--u:calc(100cqw / 400)}
@@ -227,7 +227,8 @@ img{display:block;max-width:100%;-webkit-user-drag:none;user-select:none;-webkit
 .ri.starred .rh span::after{content:' ★';color:var(--O)}
 
 /* ---------- witch hour: Mattotti's night ---------- */
-body.witch{--B:#2236B8;--A:#FF8A1F;--O:#E3261F;--Y:#FFE03A;--navy:#2A1E24;--maroon:#2B1020}
+body.witch{--B:#3A2FA8;--A:#FF8A1F;--O:#1E9E8A;--Y:#FFE03A;--navy:#6A1712;--maroon:#1B2160}
+body.witch .zz{display:none}
 body.witch .blue{background-image:url(../img/w/tile.webp)}
 body.witch .flip{background-image:url(../img/w/tile.webp)}
 body.witch .flip::before{background-image:url(../img/w/flip-bg.webp)}

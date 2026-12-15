@@ -2,7 +2,7 @@ import * as db from './db.js';
 import { parseSummary } from './parse.js';
 import { LAYERS } from './layers.js';
 
-export const VERSION = 'v3.3';
+export const VERSION = 'v3.4';
 export const BUILT = '2026-12-15';
 
 const KIND = {
