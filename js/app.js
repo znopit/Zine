@@ -2,7 +2,8 @@ import * as db from './db.js';
 import { parseSummary } from './parse.js';
 import { LAYERS } from './layers.js';
 
-export const VERSION = 'v3.7';
+export const VERSION = 'v3.8';
+const ART_V = '38';   // bump together with the ?a= in app.css whenever the art changes
 export const BUILT = '2026-12-15';
 
 const KIND = {
@@ -52,7 +53,7 @@ function applyMode() {
   return `${witch}|${late}`;
 }
 applyMode();
-const IMG = n => `img/${witch ? 'w/' : ''}${n}.webp`;
+const IMG = (n, w = witch) => `img/${w ? 'w/' : ''}${n}.webp?a=${ART_V}`;
 const U = n => `calc(var(--u)*${+(+n).toFixed(2)})`;
 // a line of type printed at x/y (y = baseline) on the art's 400-unit grid
 function tx(x, y, size, cls, html, o = {}) {
@@ -702,6 +703,11 @@ let swReg = null;
 function checkUpdate() { if (swReg) swReg.update().catch(() => {}); }
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => { swReg = r; r.update().catch(() => {}); }).catch(() => {});
+  // once things are quiet, let the service worker keep a copy of every picture (both colour modes) for offline use
+  navigator.serviceWorker.ready.then(reg => setTimeout(() => {
+    const urls = [false, true].flatMap(w => ART_NAMES.map(n => IMG(n, w))).concat([`img/grain.png?a=${ART_V}`]);
+    reg.active && reg.active.postMessage({ type: 'art', v: ART_V, urls: [...new Set(urls)] });
+  }, 4000)).catch(() => {});
   let reloaded = false; const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController || reloaded || document.querySelector('.sheet.show,.spread')) return;

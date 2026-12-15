@@ -1,24 +1,33 @@
-// Always ask GitHub for the newest copy first (bypassing its 10-minute cache);
-// the cache is only the offline copy. Bump VERSION with each release.
-const VERSION = 'zine-v3.7';
-const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/db.js', 'js/parse.js', 'manifest.webmanifest',
-  'fonts/InterTight.woff2', 'fonts/Inter.woff2',
-  'img/grain.png', 'img/home.webp', 'img/eng-top.webp', 'img/gaz-top.webp', 'img/flip-bg.webp', 'img/tile.webp',
-  'img/zip-cape.webp', 'img/shoe.webp', 'img/mandrake2.webp', 'img/eon2.webp', 'img/envelope.webp',
-  'js/layers.js', 'img/sheet1.webp', 'img/sheet2.webp', 'img/eon.webp', 'img/leg1.webp', 'img/leg2.webp', 'img/tail.webp', 'img/blink-zoi.webp', 'img/blink-zoi2.webp', 'img/blink-jup.webp', 'img/blink-juno.webp', 'img/eyes-press.webp', 'img/yawn-zoi.webp',
-  'img/icon-180.png', 'img/icon-192.png', 'img/icon-512.png'];
+// Code (html/css/js) is always fetched fresh first, so a new version arrives on the next open; the cache is only the offline copy.
+// Pictures and fonts live in a separate cache that survives new versions, keyed by ?a=<art version>, so an update
+// downloads only a few small files instead of every picture. Bump VERSION with each release; bump ART_V (app.js + app.css) when the art changes.
+const VERSION = 'zine-v3.8';
+const ART = 'zine-art';
+const CORE = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/db.js', 'js/parse.js', 'js/layers.js', 'manifest.webmanifest'];
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => Promise.all(FILES.map(f => fetch(f, { cache: 'no-cache' }).then(r => r.ok && c.put(f, r)).catch(() => {})))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(c => Promise.all(CORE.map(f => fetch(f, { cache: 'no-cache' }).then(r => r.ok && c.put(f, r)).catch(() => {})))).then(() => self.skipWaiting()));
 });
-self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION && k !== ART).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+const isArt = url => /\/(img|fonts)\//.test(url.pathname);
 self.addEventListener('fetch', e => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
-  // pictures and fonts: straight from the offline copy (a new VERSION re-downloads them all on install)
-  if (/\/(img|fonts)\//.test(new URL(req.url).pathname)) {
-    e.respondWith(caches.match(req, { ignoreSearch: true }).then(r => r || fetch(req).then(n => { if (n.ok) { const c = n.clone(); caches.open(VERSION).then(k => k.put(req, c)); } return n; })));
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== location.origin) return;
+  if (isArt(url)) {
+    e.respondWith(caches.open(ART).then(c => c.match(req).then(r => r || fetch(req).then(n => { if (n.ok) c.put(req, n.clone()); return n; }))));
     return;
   }
   e.respondWith(fetch(req, { cache: 'no-cache' }).then(r => { if (r.ok) { const copy = r.clone(); caches.open(VERSION).then(c => c.put(req, copy)); } return r; })
     .catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match('index.html'))));
+});
+// the page hands over every picture it may need (both colour modes), so the app also works offline;
+// copies from older art versions are thrown away
+self.addEventListener('message', e => {
+  if (!e.data || e.data.type !== 'art') return;
+  const want = new Set(e.data.urls.map(u => new URL(u, self.registration.scope).href));
+  e.waitUntil(caches.open(ART).then(async c => {
+    for (const k of await c.keys()) { const u = new URL(k.url); if (u.searchParams.get('a') && u.searchParams.get('a') !== e.data.v) await c.delete(k); }
+    for (const u of want) { if (!(await c.match(u))) { try { const r = await fetch(u); if (r.ok) await c.put(u, r); } catch (err) {} } }
+  }));
 });
