@@ -2,8 +2,8 @@ import * as db from './db.js';
 import { parseSummary } from './parse.js';
 import { LAYERS } from './layers.js';
 
-export const VERSION = 'v4.0';
-const ART_V = '39';   // bump together with the ?a= in app.css whenever the art changes
+export const VERSION = 'v4.1';
+const ART_V = '40';   // bump together with the ?a= in app.css whenever the art changes
 export const BUILT = '2026-12-15';
 
 const KIND = {
@@ -192,27 +192,36 @@ function pasteSheet() {
 
 /* ---------- Coven: Muse cards ---------- */
 // a card arrives as JSON: {"type":"muse","no":1,"date":…,"theme":…,"move":…,"story":…,"how":…,"use":…,"artist":…,"from":…,"svg":"<svg…>"}
+// every card belongs to a suit, like tarot: art (Zip's Muse), photo (Eon), kitchen, or anything new — no new page needed
+const SUITS = {
+  art: { name: 'Art', ink: 'var(--B)', icon: '<path d="M4 20 C6 14 10 12 13 13 L20 4 L21 5 L14 14 C15 17 12 21 4 20 Z" fill="currentColor"/>' },
+  photo: { name: 'Photo', ink: 'var(--A)', icon: '<rect x="2" y="7" width="20" height="13" rx="2" fill="currentColor"/><rect x="8" y="4" width="8" height="4" fill="currentColor"/><circle cx="12" cy="13.5" r="4.2" fill="var(--paper)"/><circle cx="12" cy="13.5" r="2.2" fill="currentColor"/>' },
+  kitchen: { name: 'Kitchen', ink: 'var(--O)', icon: '<ellipse cx="9" cy="8" rx="5" ry="6" fill="currentColor"/><path d="M11 13 L21 22 L19.5 23.5 L9.5 14.5 Z" fill="currentColor"/>' },
+};
+const suitOf = m => SUITS[m.suit] || { name: (m.suit || 'Other').replace(/^./, c => c.toUpperCase()), ink: 'var(--O)', icon: '<path d="M12 2l2.6 6.6 7 .6-5.4 4.6 1.7 6.9L12 17l-5.9 3.7 1.7-6.9L2.4 9.2l7-.6z" fill="currentColor"/>' };
+const suitIcon = m => `<svg viewBox="0 0 24 24" class="si" style="color:${suitOf(m).ink}" aria-hidden="true">${suitOf(m).icon}</svg>`;
 function readMuse(text) {
   const t = (text || '').replace(/```[a-z]*\n?/gi, '').trim();
   const tries = [t, `[${t.replace(/}\s*{/g, '},{')}]`];
   const i = t.indexOf('{'), j = t.lastIndexOf('}');
   if (i >= 0 && j > i) tries.push(t.slice(i, j + 1), `[${t.slice(i, j + 1).replace(/}\s*{/g, '},{')}]`);
   for (const x of tries) {
-    try { const v = JSON.parse(x); const arr = (Array.isArray(v) ? v : [v]).filter(c => c && c.type === 'muse' && (c.move || c.artist)); if (arr.length) return arr; } catch (e) {}
+    try { const v = JSON.parse(x); const arr = (Array.isArray(v) ? v : [v]).filter(c => c && (c.type === 'muse' || c.type === 'card') && (c.move || c.artist)); if (arr.length) return arr; } catch (e) {}
   }
   return [];
 }
 function museFound(cards, wrap, close) {
   const out = wrap.querySelector('.out');
   out.innerHTML = `<p class="muted" style="font-size:13px;margin-top:14px">${cards.length > 1 ? cards.length + ' Muse cards' : 'A Muse card'} for the Coven</p>
-    <div class="prev">${cards.map(c => `<div class="it"><span class="k">NO. ${pad2(c.no || 0)}</span><span>${esc(c.move || '')} · ${esc(c.artist || '')}</span></div>`).join('')}</div>
+    <div class="prev">${cards.map(c => `<div class="it"><span class="k">${esc(suitOf({ suit: c.suit || (c.type === 'muse' ? 'art' : '') }).name.toUpperCase())} ${pad2(c.no || 0)}</span><span>${esc(c.move || '')} · ${esc(c.artist || '')}</span></div>`).join('')}</div>
     <div class="acts"><button class="btn wide" data-save><span>Give it to the moon</span><span>→</span></button></div>`;
   out.querySelector('[data-save]').onclick = async () => {
     const now = Date.now(); let last = null;
     for (const c of cards) {
-      const id = 'm-' + (c.no ? pad2(c.no) : '') + '-' + (c.date || localDate());
+      const suit = String(c.suit || (c.type === 'muse' ? 'art' : 'other')).toLowerCase().trim();
+      const id = 'm-' + (suit === 'art' ? '' : suit + '-') + (c.no ? pad2(c.no) : '') + '-' + (c.date || localDate());
       const cur = S.muse.find(m => m.id === id);
-      const rec = { id, no: +c.no || null, date: c.date || localDate(), theme: c.theme || '', move: c.move || '', story: c.story || '', how: c.how || '', use: c.use || '', artist: c.artist || '', from: c.from || '', svg: typeof c.svg === 'string' ? c.svg : '', pics: cur ? cur.pics || [] : [], createdAt: cur ? cur.createdAt : now, updatedAt: now };
+      const rec = { id, suit, no: +c.no || null, date: c.date || localDate(), theme: c.theme || '', move: c.move || '', story: c.story || '', how: c.how || '', use: c.use || '', artist: c.artist || '', from: c.from || '', svg: typeof c.svg === 'string' ? c.svg : '', pics: cur ? cur.pics || [] : [], createdAt: cur ? cur.createdAt : now, updatedAt: now };
       await db.put('muse', rec); last = rec;
     }
     await load(); close(); location.hash = '#/coven/' + last.id; toast('The moon is awake');
@@ -229,31 +238,37 @@ function museArt(m) {
 const museFresh = () => S.muse.some(m => m.date === localDate() || Date.now() - (m.createdAt || 0) < 18 * 36e5);
 function tarot(m, big = false) {
   const art = museArt(m);
-  return `<span class="tarot${big ? ' big' : ''}"><span class="tt"><span>NO. ${pad2(m.no || 0)}</span><span>${esc((m.theme || '').toUpperCase())}</span></span>
-    <span class="tw">${art ? `<img src="${art}" alt="">` : ''}</span>
+  return `<span class="tarot${big ? ' big' : ''}" style="--suit:${suitOf(m).ink}"><span class="tt"><span>${suitIcon(m)}NO. ${pad2(m.no || 0)}</span><span>${esc((m.theme || suitOf(m).name).toUpperCase())}</span></span>
+    <span class="tw">${art ? `<img src="${art}" alt="">` : `<svg viewBox="0 0 24 24" class="bigsuit" style="color:${suitOf(m).ink}" aria-hidden="true">${suitOf(m).icon}</svg>`}</span>
     <span class="tm">${esc(m.move)}</span><span class="ta">${esc(m.artist)}</span>${big && m.from ? `<span class="tf">${esc(m.from)}</span>` : ''}</span>`;
 }
 
+let covenSuit = 'all';
 function viewCoven() {
+  const suits = [...new Set(S.muse.map(m => m.suit || 'art'))];
+  if (!suits.includes(covenSuit)) covenSuit = 'all';
+  const shown = covenSuit === 'all' ? S.muse : S.muse.filter(m => (m.suit || 'art') === covenSuit);
   const artists = new Set(S.muse.map(m => m.artist).filter(Boolean)).size;
-  const sub = S.muse.length ? `${plural(S.muse.length, 'move')} · stolen from ${plural(artists, 'artist')}`.toUpperCase() : 'THE MOON IS WAITING FOR A MUSE CARD';
+  const sub = S.muse.length ? `${plural(S.muse.length, 'card')} · ${plural(suits.length, 'suit')}${artists ? ' · ' + plural(artists, 'artist') : ''}`.toUpperCase() : 'THE MOON IS WAITING FOR A CARD';
   const el = h(`<div class="view"><div class="print">
     <img class="art" src="${IMG('cov-top')}" alt="The moon in a nightcap shines on a little table with three tarot cards">
     <div class="ov">
       ${tx(24, 166, 7.6, 'k', esc(sub), { ls: 1.3 })}
       ${hot(14, 18, 92, 36, 'href="#/" aria-label="Back to Zine"')}
       ${hot(338, 10, 56, 62, 'href="javascript:void 0" data-menu aria-label="Menu"')}
-      ${hot(260, 64, 136, 110, S.muse.length ? `href="#/coven/${S.muse[Math.floor(Math.random() * S.muse.length)].id}" aria-label="Draw a card"` : 'href="javascript:void 0" data-paste')}
+      ${hot(268, 76, 128, 100, S.muse.length ? `href="#/coven/${S.muse[Math.floor(Math.random() * S.muse.length)].id}" aria-label="Draw a card"` : 'href="javascript:void 0" data-paste')}
       ${hot(96, 214, 210, 110, S.muse.length ? `href="#/coven/${S.muse[Math.floor(Math.random() * S.muse.length)].id}" aria-label="Draw a card"` : 'href="javascript:void 0" data-paste')}
     </div></div>
     <div class="blue">
       ${S.muse.length ? `<div class="lbl" style="margin-top:0"><span>THE CARDS</span><span>TAP THE MOON TO DRAW ONE</span></div>
-      <div class="deckgrid">${S.muse.map(m => `<a href="#/coven/${m.id}">${tarot(m)}</a>`).join('')}</div>`
+      ${suits.length > 1 ? `<div class="suits">${['all', ...suits].map(k => `<button class="${k === covenSuit ? 'on' : ''}" data-suit="${k}">${k === 'all' ? 'All' : esc(suitOf({ suit: k }).name)}</button>`).join('')}</div>` : ''}
+      <div class="deckgrid">${shown.map(m => `<a href="#/coven/${m.id}">${tarot(m)}</a>`).join('')}</div>`
       : `<div class="empty">Paste the Muse card from Zip<br>with the same button as your notes.</div><button class="ticket next" data-paste style="width:100%">PASTE A MUSE CARD</button>`}
     </div>
     <div class="colophon">KEPT BY THE MOON · ZINE ${VERSION}</div>
   </div>`);
   el.querySelectorAll('[data-paste]').forEach(b => b.onclick = e => { e.preventDefault(); pasteSheet(); });
+  el.querySelectorAll('[data-suit]').forEach(b => b.onclick = () => { covenSuit = b.dataset.suit; const y = scrollY; render(); setTimeout(() => scrollTo(0, y), 0); });
   return el;
 }
 
@@ -427,7 +442,7 @@ function pressRun(el) {
     const batch = draw(Math.min(8, S.spells.length), new Set(recent.slice(-Math.min(15, S.spells.length - 1))));
     batch.forEach(s => recent.push(s.id));
     let html = batch.map(rollItem).join('');
-    if (S.muse.length) { const m = S.muse[(roll.children.length / 9 | 0) % S.muse.length]; html = html.replace(/(<a class="ri[\s\S]*?<\/a>){4}/, x => x + `<a class="ri muse" href="#/coven/${m.id}"><span class="rh"><span>FROM THE COVEN · NO. ${pad2(m.no || 0)}</span><i></i></span>${tarot(m)}</a>`); }
+    if (S.muse.length) { const m = S.muse[(roll.children.length / 9 | 0) % S.muse.length]; html = html.replace(/(<a class="ri[\s\S]*?<\/a>){4}/, x => x + `<a class="ri muse" href="#/coven/${m.id}"><span class="rh"><span>FROM THE COVEN · ${esc(suitOf(m).name.toUpperCase())}</span><i></i></span>${tarot(m)}</a>`); }
     roll.insertAdjacentHTML('beforeend', html);
   };
   add(); add();
