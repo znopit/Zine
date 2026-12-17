@@ -2,8 +2,8 @@ import * as db from './db.js';
 import { parseSummary } from './parse.js';
 import { LAYERS } from './layers.js';
 
-export const VERSION = 'v4.2';
-const ART_V = '40';   // bump together with the ?a= in app.css whenever the art changes
+export const VERSION = 'v4.3';
+const ART_V = '41';   // bump together with the ?a= in app.css whenever the art changes
 export const BUILT = '2026-12-15';
 
 const KIND = {
@@ -256,7 +256,7 @@ function viewCoven() {
       ${tx(24, 166, 7.6, 'k', esc(sub), { ls: 1.3 })}
       ${hot(14, 18, 92, 36, 'href="#/" aria-label="Back to Zine"')}
       ${hot(338, 10, 56, 62, 'href="javascript:void 0" data-menu aria-label="Menu"')}
-      ${hot(268, 76, 128, 100, S.muse.length ? `href="#/coven/${S.muse[Math.floor(Math.random() * S.muse.length)].id}" aria-label="Draw a card"` : 'href="javascript:void 0" data-paste')}
+      ${hot(262, 90, 130, 110, S.muse.length ? `href="#/coven/${S.muse[Math.floor(Math.random() * S.muse.length)].id}" aria-label="Draw a card"` : 'href="javascript:void 0" data-paste')}
       ${hot(96, 214, 210, 110, S.muse.length ? `href="#/coven/${S.muse[Math.floor(Math.random() * S.muse.length)].id}" aria-label="Draw a card"` : 'href="javascript:void 0" data-paste')}
     </div></div>
     <div class="blue">

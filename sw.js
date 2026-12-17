@@ -1,7 +1,7 @@
 // Code (html/css/js) is always fetched fresh first, so a new version arrives on the next open; the cache is only the offline copy.
 // Pictures and fonts live in a separate cache that survives new versions, keyed by ?a=<art version>, so an update
 // downloads only a few small files instead of every picture. Bump VERSION with each release; bump ART_V (app.js + app.css) when the art changes.
-const VERSION = 'zine-v4.2';
+const VERSION = 'zine-v4.3';
 const ART = 'zine-art';
 const CORE = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/db.js', 'js/parse.js', 'js/layers.js', 'manifest.webmanifest'];
 self.addEventListener('install', e => {
