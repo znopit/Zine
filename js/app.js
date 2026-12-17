@@ -2,7 +2,7 @@ import * as db from './db.js';
 import { parseSummary } from './parse.js';
 import { LAYERS } from './layers.js';
 
-export const VERSION = 'v4.1';
+export const VERSION = 'v4.2';
 const ART_V = '40';   // bump together with the ?a= in app.css whenever the art changes
 export const BUILT = '2026-12-15';
 
@@ -143,7 +143,7 @@ function confirmSheet(title, yes, fn) {
 
 function menuSheet() {
   const { sheet, close } = openSheet(`<div class="menu">
-    <button data-a="paste">Paste today’s notes <span>→</span></button>
+    <button data-a="paste">Paste notes or a card <span>→</span></button>
     <button data-a="gaz">Hand Eon a Gazette <span>→</span></button>
     <button data-a="backup">Backup <span>↓</span></button>
     <button data-a="restore">Restore <span>↑</span></button>
@@ -262,7 +262,7 @@ function viewCoven() {
     <div class="blue">
       ${S.muse.length ? `<div class="lbl" style="margin-top:0"><span>THE CARDS</span><span>TAP THE MOON TO DRAW ONE</span></div>
       ${suits.length > 1 ? `<div class="suits">${['all', ...suits].map(k => `<button class="${k === covenSuit ? 'on' : ''}" data-suit="${k}">${k === 'all' ? 'All' : esc(suitOf({ suit: k }).name)}</button>`).join('')}</div>` : ''}
-      <div class="deckgrid">${shown.map(m => `<a href="#/coven/${m.id}">${tarot(m)}</a>`).join('')}</div>`
+      <div class="deckgrid">${shown.map(m => `<a href="#/coven/${m.id}">${tarot(m)}</a>`).join('')}<button class="newcard" data-paste><span>+</span>PASTE A NEW CARD</button></div>`
       : `<div class="empty">Paste the Muse card from Zip<br>with the same button as your notes.</div><button class="ticket next" data-paste style="width:100%">PASTE A MUSE CARD</button>`}
     </div>
     <div class="colophon">KEPT BY THE MOON · ZINE ${VERSION}</div>

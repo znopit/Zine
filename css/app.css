@@ -300,3 +300,5 @@ body.witch .glow{background:radial-gradient(closest-side,rgba(255,170,60,.8),rgb
 .suits{display:flex;gap:calc(var(--u)*8);flex-wrap:wrap;margin:calc(var(--u)*2) 0 calc(var(--u)*18)}
 .suits button{height:calc(var(--u)*30);padding:0 calc(var(--u)*14);border-radius:999px;border:1.5px solid var(--paper);color:var(--paper);font-family:var(--display);font-weight:800;font-size:calc(var(--u)*11);letter-spacing:.06em}
 .suits button.on{background:var(--paper);color:var(--B)}
+.newcard{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(var(--u)*8);min-height:calc(var(--u)*200);border:1.5px dashed var(--paper);color:var(--paper);font-family:var(--display);font-weight:700;font-size:calc(var(--u)*8.5);letter-spacing:.16em;text-align:center;padding:calc(var(--u)*10)}
+.newcard span{font-size:calc(var(--u)*40);font-weight:800;line-height:1;letter-spacing:0}
