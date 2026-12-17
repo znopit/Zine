@@ -2,8 +2,8 @@ import * as db from './db.js';
 import { parseSummary } from './parse.js';
 import { LAYERS } from './layers.js';
 
-export const VERSION = 'v3.9';
-const ART_V = '38';   // bump together with the ?a= in app.css whenever the art changes
+export const VERSION = 'v4.0';
+const ART_V = '39';   // bump together with the ?a= in app.css whenever the art changes
 export const BUILT = '2026-12-15';
 
 const KIND = {
@@ -19,7 +19,7 @@ const ICON = {
 };
 
 const $app = document.getElementById('app');
-let S = { issues: [], spells: [], gazette: [] };
+let S = { issues: [], spells: [], gazette: [], muse: [] };
 let today = null; // the spell on the home print
 let flipState = null;
 
@@ -87,11 +87,12 @@ function speakText(sp) { return sp.type === 'curse' ? sp.front.split('\n').join(
 
 /* ---------- data ---------- */
 async function load() {
-  const [issues, spells, gazette] = await Promise.all([db.all('issues'), db.all('spells'), db.all('gazette')]);
+  const [issues, spells, gazette, muse] = await Promise.all([db.all('issues'), db.all('spells'), db.all('gazette'), db.all('muse')]);
+  muse.sort((a, b) => (b.no || 0) - (a.no || 0) || (b.date || '').localeCompare(a.date || ''));
   issues.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   spells.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   gazette.sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.createdAt - a.createdAt);
-  S = { issues, spells, gazette };
+  S = { issues, spells, gazette, muse };
 }
 function weight(sp, now) {
   const age = (now - (sp.createdAt || now)) / 864e5;
@@ -156,14 +157,16 @@ function menuSheet() {
 }
 
 function pasteSheet() {
-  const wrap = h(`<div><h3>Paste today’s notes</h3>
-    <textarea placeholder="Paste Eon’s wrap-up here — Expression Upgrade, Grammar Drift, Decode."></textarea>
+  const wrap = h(`<div><h3>Paste it here</h3>
+    <textarea placeholder="Eon’s wrap-up (Expression Upgrade, Grammar Drift, Decode) — or a Muse card from Zip."></textarea>
     <div class="acts"><button class="btn" data-read>Read it <span>→</span></button></div>
     <div class="out"></div></div>`);
   const { sheet, close } = openSheet(wrap);
   const ta = wrap.querySelector('textarea');
   setTimeout(() => ta.focus(), 300);
   wrap.querySelector('[data-read]').onclick = () => {
+    const cards = readMuse(ta.value);
+    if (cards.length) return museFound(cards, wrap, close);
     const r = parseSummary(ta.value);
     const out = wrap.querySelector('.out');
     if (!r.spells.length) { out.innerHTML = '<p class="muted">I couldn’t find any spells in that. Check that it has the three headings.</p>'; return; }
@@ -185,6 +188,108 @@ function pasteSheet() {
       if (existing) confirmSheet(`${dayLabel(existing)} is already printed. Print it again?`, 'Reprint', save); else save();
     };
   };
+}
+
+/* ---------- Coven: Muse cards ---------- */
+// a card arrives as JSON: {"type":"muse","no":1,"date":…,"theme":…,"move":…,"story":…,"how":…,"use":…,"artist":…,"from":…,"svg":"<svg…>"}
+function readMuse(text) {
+  const t = (text || '').replace(/```[a-z]*\n?/gi, '').trim();
+  const tries = [t, `[${t.replace(/}\s*{/g, '},{')}]`];
+  const i = t.indexOf('{'), j = t.lastIndexOf('}');
+  if (i >= 0 && j > i) tries.push(t.slice(i, j + 1), `[${t.slice(i, j + 1).replace(/}\s*{/g, '},{')}]`);
+  for (const x of tries) {
+    try { const v = JSON.parse(x); const arr = (Array.isArray(v) ? v : [v]).filter(c => c && c.type === 'muse' && (c.move || c.artist)); if (arr.length) return arr; } catch (e) {}
+  }
+  return [];
+}
+function museFound(cards, wrap, close) {
+  const out = wrap.querySelector('.out');
+  out.innerHTML = `<p class="muted" style="font-size:13px;margin-top:14px">${cards.length > 1 ? cards.length + ' Muse cards' : 'A Muse card'} for the Coven</p>
+    <div class="prev">${cards.map(c => `<div class="it"><span class="k">NO. ${pad2(c.no || 0)}</span><span>${esc(c.move || '')} · ${esc(c.artist || '')}</span></div>`).join('')}</div>
+    <div class="acts"><button class="btn wide" data-save><span>Give it to the moon</span><span>→</span></button></div>`;
+  out.querySelector('[data-save]').onclick = async () => {
+    const now = Date.now(); let last = null;
+    for (const c of cards) {
+      const id = 'm-' + (c.no ? pad2(c.no) : '') + '-' + (c.date || localDate());
+      const cur = S.muse.find(m => m.id === id);
+      const rec = { id, no: +c.no || null, date: c.date || localDate(), theme: c.theme || '', move: c.move || '', story: c.story || '', how: c.how || '', use: c.use || '', artist: c.artist || '', from: c.from || '', svg: typeof c.svg === 'string' ? c.svg : '', pics: cur ? cur.pics || [] : [], createdAt: cur ? cur.createdAt : now, updatedAt: now };
+      await db.put('muse', rec); last = rec;
+    }
+    await load(); close(); location.hash = '#/coven/' + last.id; toast('The moon is awake');
+  };
+}
+// the card's little drawing is reprinted in this press's inks (riso blue / fluoro pink / yellow → the night or witch inks)
+function museArt(m) {
+  if (!m.svg || !/^\s*<svg[\s>]/i.test(m.svg)) return '';
+  const ink = witch ? { b: '#3A2FA8', p: '#E3261F', y: '#FFE03A', paper: '#EEEBE3' } : { b: '#3B45B5', p: '#F0602C', y: '#FFCC3A', paper: '#EEEBE3' };
+  let x = m.svg.replace(/#0078BF/gi, ink.b).replace(/#FF48B0/gi, ink.p).replace(/#FFE800/gi, ink.y).replace(/#F3EFE6/gi, ink.paper);
+  if (!/xmlns=/.test(x)) x = x.replace(/<svg/i, "<svg xmlns='http://www.w3.org/2000/svg'");
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(x);   // shown as an image: nothing in it can run
+}
+const museFresh = () => S.muse.some(m => m.date === localDate() || Date.now() - (m.createdAt || 0) < 18 * 36e5);
+function tarot(m, big = false) {
+  const art = museArt(m);
+  return `<span class="tarot${big ? ' big' : ''}"><span class="tt"><span>NO. ${pad2(m.no || 0)}</span><span>${esc((m.theme || '').toUpperCase())}</span></span>
+    <span class="tw">${art ? `<img src="${art}" alt="">` : ''}</span>
+    <span class="tm">${esc(m.move)}</span><span class="ta">${esc(m.artist)}</span>${big && m.from ? `<span class="tf">${esc(m.from)}</span>` : ''}</span>`;
+}
+
+function viewCoven() {
+  const artists = new Set(S.muse.map(m => m.artist).filter(Boolean)).size;
+  const sub = S.muse.length ? `${plural(S.muse.length, 'move')} · stolen from ${plural(artists, 'artist')}`.toUpperCase() : 'THE MOON IS WAITING FOR A MUSE CARD';
+  const el = h(`<div class="view"><div class="print">
+    <img class="art" src="${IMG('cov-top')}" alt="The moon in a nightcap shines on a little table with three tarot cards">
+    <div class="ov">
+      ${tx(24, 166, 7.6, 'k', esc(sub), { ls: 1.3 })}
+      ${hot(14, 18, 92, 36, 'href="#/" aria-label="Back to Zine"')}
+      ${hot(338, 10, 56, 62, 'href="javascript:void 0" data-menu aria-label="Menu"')}
+      ${hot(260, 64, 136, 110, S.muse.length ? `href="#/coven/${S.muse[Math.floor(Math.random() * S.muse.length)].id}" aria-label="Draw a card"` : 'href="javascript:void 0" data-paste')}
+      ${hot(96, 214, 210, 110, S.muse.length ? `href="#/coven/${S.muse[Math.floor(Math.random() * S.muse.length)].id}" aria-label="Draw a card"` : 'href="javascript:void 0" data-paste')}
+    </div></div>
+    <div class="blue">
+      ${S.muse.length ? `<div class="lbl" style="margin-top:0"><span>THE CARDS</span><span>TAP THE MOON TO DRAW ONE</span></div>
+      <div class="deckgrid">${S.muse.map(m => `<a href="#/coven/${m.id}">${tarot(m)}</a>`).join('')}</div>`
+      : `<div class="empty">Paste the Muse card from Zip<br>with the same button as your notes.</div><button class="ticket next" data-paste style="width:100%">PASTE A MUSE CARD</button>`}
+    </div>
+    <div class="colophon">KEPT BY THE MOON · ZINE ${VERSION}</div>
+  </div>`);
+  el.querySelectorAll('[data-paste]').forEach(b => b.onclick = e => { e.preventDefault(); pasteSheet(); });
+  return el;
+}
+
+function viewMuse(id) {
+  const i = S.muse.findIndex(m => m.id === id), m = S.muse[i];
+  if (!m) { location.hash = '#/coven'; return h('<div></div>'); }
+  const prev = S.muse[i + 1], next = S.muse[i - 1];
+  const el = h(`<div class="view"><div style="height:calc(100cqw / 40)"></div><div class="blue">
+    <div class="topk"><a href="#/coven">← Coven</a><button data-menu class="broom" aria-label="Menu">${ICON.broom}</button></div>
+    <div class="museone">${tarot(m, true)}</div>
+    <div class="musetext">
+      ${m.story ? `<b>THE STORY</b><p>${esc(m.story)}</p>` : ''}
+      ${m.how ? `<b>HOW IT’S DONE</b><p>${esc(m.how)}</p>` : ''}
+      ${m.use ? `<b>STEAL IT</b><p class="steal">${esc(m.use)}</p>` : ''}
+    </div>
+    <div class="lbl"><span>PICTURES</span><span>${pad2((m.pics || []).length)}</span></div>
+    <div class="musepics">${(m.pics || []).map((b, k) => `<button data-pic="${k}"><img src="${URL.createObjectURL(b)}" alt=""></button>`).join('')}<button class="addpic" data-addpic>+ Add a screenshot</button></div>
+    <div class="musenav">${prev ? `<a href="#/coven/${prev.id}">← No. ${pad2(prev.no || 0)}</a>` : '<span></span>'}<button data-more>•••</button>${next ? `<a href="#/coven/${next.id}">No. ${pad2(next.no || 0)} →</a>` : '<span></span>'}</div>
+  </div><div class="colophon">KEPT BY THE MOON</div></div>`);
+  el.querySelector('[data-addpic]').onclick = () => {
+    const inp = h('<input type="file" accept="image/*" multiple hidden>'); document.body.appendChild(inp);
+    inp.onchange = async () => { const files = [...inp.files]; inp.remove(); if (!files.length) return; m.pics = [...(m.pics || []), ...files]; m.updatedAt = Date.now(); await db.put('muse', m); await load(); render(); toast(files.length > 1 ? `${files.length} pictures added` : 'Picture added'); };
+    inp.click();
+  };
+  el.querySelectorAll('[data-pic]').forEach(b => b.onclick = () => {
+    const k = +b.dataset.pic; const url = URL.createObjectURL(m.pics[k]);
+    const ov = h(`<div class="spread"><div class="sc"><img src="${url}" alt="" style="width:100vw"></div><button class="x" aria-label="Close">✕</button><button class="delpic" aria-label="Remove picture">Remove</button></div>`);
+    document.body.appendChild(ov);
+    ov.querySelector('.x').onclick = () => ov.remove();
+    ov.querySelector('.delpic').onclick = () => confirmSheet('Remove this picture?', 'Remove', async () => { m.pics.splice(k, 1); m.updatedAt = Date.now(); await db.put('muse', m); ov.remove(); await load(); render(); });
+  });
+  el.querySelector('[data-more]').onclick = () => {
+    const { sheet, close } = openSheet(`<div class="menu"><button data-del>Delete this card <span>×</span></button></div>`);
+    sheet.querySelector('[data-del]').onclick = () => { close(); confirmSheet(`Delete “${m.move}”?`, 'Delete', async () => { await db.del('muse', m.id); await load(); location.hash = '#/coven'; }); };
+  };
+  return el;
 }
 
 async function saveIssue(meta, parsed) {
@@ -265,10 +370,11 @@ function viewHome() {
       ${ly('sheet1', 'sway s1', sheetLabel('sheet1', prev, 45, 250, -4))}
       ${ly('sheet2', 'sway s2', sheetLabel('sheet2', last, 101, 258, 3))}
       ${ly('eon', 'bob')}
+      ${museFresh() || witch ? ly('moon-awake') : ly('moon-sleep')}
       ${ly('leg1', 'kick k1')}${ly('leg2', 'kick k2')}${ly('tail', 'flick')}
       ${ly('eyes-press', 'googly', '<i></i><i></i>')}
       ${ly('blink-zoi', 'blink b1')}${ly('blink-jup', 'blink b2')}${ly('blink-zoi2', 'blink b3')}${ly('blink-juno', 'blink b4')}
-      <i class="drop"></i><span class="zz">z</span><span class="zz z2">z</span>
+      <i class="drop"></i>${museFresh() || witch ? '' : '<span class="zz">z</span><span class="zz z2">z</span>'}
       ${late ? ly('yawn-zoi', 'yawn') + [[262, 262], [386, 300], [176, 284], [30, 282], [360, 486], [126, 352]].map(([x, y], i) => `<i class="spark" style="left:${U(x)};top:${U(y)};animation-delay:${(-i * .9).toFixed(1)}s"></i>`).join('') : ''}
       ${tx(24, witch ? 186 : 176, 7.2, 'k', esc(date), { ls: 1.3 })}
       ${tx(370, 24, 13, 'k', `NO. ${no}`, { ls: 1, w: 800, rot: 90 })}
@@ -280,7 +386,7 @@ function viewHome() {
       </div>
       ${hot(14, 280, 150, 154, 'href="#/english" aria-label="English"')}
       ${hot(272, 262, 120, 210, 'href="#/gazette" aria-label="Gazette"')}
-      ${hot(318, 314, 68, 66, 'href="javascript:void 0" data-moon aria-label="Alchemy, asleep"')}
+      ${hot(300, 300, 90, 120, 'href="#/coven" aria-label="Coven"')}
       ${hot(186, 470, 176, 132, `href="#/flip?all=1" aria-label="Flip all spells"`)}
       ${hot(222, 404, 50, 78, 'href="javascript:void 0" data-jup aria-label="Jupiter remembers an old spell"')}
       ${hot(108, 392, 82, 216, 'href="javascript:void 0" data-paste aria-label="Print a new issue: paste today’s notes"')}
@@ -300,7 +406,6 @@ function viewHome() {
   </div>`);
   pressRun(el);
   el.querySelectorAll('[data-paste]').forEach(b => b.onclick = e => { e.preventDefault(); pasteSheet(); });
-  el.querySelector('[data-moon]').onclick = e => { e.preventDefault(); toast('Alchemy is still asleep. It wakes when you start it.'); };
   el.querySelector('[data-jup]').onclick = e => { e.preventDefault(); remember(el); };
   el.querySelector('[data-juno]').onclick = e => { e.preventDefault(); juno(el); };
   return el;
@@ -321,7 +426,9 @@ function pressRun(el) {
     if (roll.children.length > 240) return;
     const batch = draw(Math.min(8, S.spells.length), new Set(recent.slice(-Math.min(15, S.spells.length - 1))));
     batch.forEach(s => recent.push(s.id));
-    roll.insertAdjacentHTML('beforeend', batch.map(rollItem).join(''));
+    let html = batch.map(rollItem).join('');
+    if (S.muse.length) { const m = S.muse[(roll.children.length / 9 | 0) % S.muse.length]; html = html.replace(/(<a class="ri[\s\S]*?<\/a>){4}/, x => x + `<a class="ri muse" href="#/coven/${m.id}"><span class="rh"><span>FROM THE COVEN · NO. ${pad2(m.no || 0)}</span><i></i></span>${tarot(m)}</a>`); }
+    roll.insertAdjacentHTML('beforeend', html);
   };
   add(); add();
   let busy = false;
@@ -673,6 +780,7 @@ function render() {
   else if (parts[0] === 'issue') v = viewIssue(parts[1]);
   else if (parts[0] === 'flip') v = viewFlip(params);
   else if (parts[0] === 'gazette') v = viewGazette(parts[1]);
+  else if (parts[0] === 'coven') v = parts[1] ? viewMuse(parts[1]) : viewCoven();
   else v = viewHome();
   const token = ++renderToken;
   // swap only once the new page's pictures are decoded, so it never flashes empty
@@ -688,7 +796,7 @@ function swap(v, parts) {
   if (parts[0] !== 'flip' && v.classList.contains('home')) requestAnimationFrame(() => stageHome(v));
 }
 // keep every picture decoded in memory for the whole visit
-const ART_NAMES = ['home', ...Object.keys(LAYERS), 'eng-top', 'gaz-top', 'flip-bg', 'tile', 'zip-cape', 'shoe', 'mandrake2', 'envelope'];
+const ART_NAMES = ['home', ...Object.keys(LAYERS), 'cov-top', 'eng-top', 'gaz-top', 'flip-bg', 'tile', 'zip-cape', 'shoe', 'mandrake2', 'envelope'];
 let ART = [];
 function warmArt() { ART = ART_NAMES.map(n => { const i = new Image(); i.src = IMG(n); return i; }); return Promise.all(ART.map(i => i.decode().catch(() => {}))); }
 document.addEventListener('keydown', e => flipState && flipState.key(e));

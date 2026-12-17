@@ -1,5 +1,5 @@
 // Local storage in IndexedDB. Nothing leaves the device unless Zoi backs it up.
-const NAME = 'zine', VER = 1;
+const NAME = 'zine', VER = 2;
 let dbp = null;
 
 function open() {
@@ -12,6 +12,7 @@ function open() {
       if (!d.objectStoreNames.contains('spells')) { const s = d.createObjectStore('spells', { keyPath: 'id' }); s.createIndex('issue', 'issueId'); }
       if (!d.objectStoreNames.contains('gazette')) d.createObjectStore('gazette', { keyPath: 'id' });
       if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta', { keyPath: 'k' });
+      if (!d.objectStoreNames.contains('muse')) d.createObjectStore('muse', { keyPath: 'id' });   // v2: Coven (Muse cards)
     };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
@@ -46,10 +47,12 @@ const blobToData = b => new Promise(r => { const f = new FileReader(); f.onload 
 const dataToBlob = async d => (await fetch(d)).blob();
 
 export async function backup() {
-  const [issues, spells, gaz] = await Promise.all([all('issues'), all('spells'), all('gazette')]);
+  const [issues, spells, gaz, mus] = await Promise.all([all('issues'), all('spells'), all('gazette'), all('muse')]);
   const gazette = [];
   for (const g of gaz) gazette.push({ ...g, blob: undefined, data: await blobToData(g.blob) });
-  return { app: 'zine', v: 1, at: new Date().toISOString(), issues, spells, gazette };
+  const muse = [];
+  for (const m of mus) muse.push({ ...m, pics: await Promise.all((m.pics || []).map(blobToData)) });
+  return { app: 'zine', v: 2, at: new Date().toISOString(), issues, spells, gazette, muse };
 }
 
 // Merge only: adds what is missing, keeps the newer copy of what exists, deletes nothing.
@@ -63,6 +66,10 @@ export async function restore(json) {
   for (const g of json.gazette || []) {
     if (await get('gazette', g.id)) continue;
     const { data, ...rest } = g; await put('gazette', { ...rest, blob: await dataToBlob(data) }); n++;
+  }
+  for (const m of json.muse || []) {
+    const cur = await get('muse', m.id); if (!newer(cur, m)) continue;
+    await put('muse', { ...m, pics: await Promise.all((m.pics || []).map(dataToBlob)) }); n++;
   }
   return n;
 }
