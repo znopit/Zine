@@ -45,6 +45,8 @@ img{display:block;max-width:100%;-webkit-user-drag:none;user-select:none;-webkit
 .home .spelltext{position:absolute;left:calc(var(--u)*130);top:calc(var(--u)*622);width:calc(var(--u)*206);height:calc(var(--u)*86);transform:rotate(-2.4deg);transform-origin:calc(var(--u)*96) calc(var(--u)*38);pointer-events:none}
 .spelltext .hd{position:absolute;left:calc(var(--u)*2);top:calc(var(--u)*12);font-family:var(--display);font-weight:700;font-size:calc(var(--u)*7);letter-spacing:.18em;white-space:nowrap}
 .spelltext .big{position:absolute;left:0;top:calc(var(--u)*21);font-family:var(--display);font-weight:800;font-size:calc(var(--u)*38);letter-spacing:-.035em;line-height:1;white-space:nowrap}
+.spelltext .big.wrap{white-space:normal;width:calc(var(--u)*206);line-height:1.12;letter-spacing:-.02em}
+.spelltext .big.wrap .ib2::before{display:none}
 .spelltext .sub{position:absolute;left:calc(var(--u)*2);top:calc(var(--u)*64);width:calc(var(--u)*200);font-size:calc(var(--u)*9.6);line-height:1.18;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal}
 .spelltext .sub.cjk{font-family:var(--cjk)}
 .memory{position:absolute;left:calc(var(--u)*150);top:calc(var(--u)*350);max-width:calc(var(--u)*210);background:var(--paper);padding:calc(var(--u)*8) calc(var(--u)*12) calc(var(--u)*10);border-radius:calc(var(--u)*14);z-index:5;box-shadow:calc(var(--u)*3) calc(var(--u)*4) 0 var(--navy)}

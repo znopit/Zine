@@ -2,7 +2,7 @@ import * as db from './db.js';
 import { parseSummary } from './parse.js';
 import { LAYERS } from './layers.js';
 
-export const VERSION = 'v3.8';
+export const VERSION = 'v3.9';
 const ART_V = '38';   // bump together with the ?a= in app.css whenever the art changes
 export const BUILT = '2026-12-15';
 
@@ -332,8 +332,14 @@ function pressRun(el) {
 function fitBig(el) {
   const big = el.querySelector('[data-big]'); if (!big) return;
   const ov = el.querySelector('.ov'); const u = ov.clientWidth / 400;
+  big.classList.remove('wrap');
   let s = 38; big.style.fontSize = U(s);
-  while (big.offsetWidth > 206 * u && s > 15) { s -= 1; big.style.fontSize = U(s); }
+  while (big.offsetWidth > 206 * u && s > 20) { s -= 1; big.style.fontSize = U(s); }
+  if (big.offsetWidth > 206 * u) {   // a whole sentence: let it wrap, and keep it inside the sheet
+    big.classList.add('wrap'); s = 17; big.style.fontSize = U(s);
+    while (big.offsetHeight > 58 * u && s > 11) { s -= 1; big.style.fontSize = U(s); }
+    const sub = el.querySelector('.spelltext .sub'); if (sub) sub.style.display = 'none';
+  }
 }
 function stageHome(el) {
   if (!el.isConnected) return;
@@ -670,8 +676,8 @@ function render() {
   else v = viewHome();
   const token = ++renderToken;
   // swap only once the new page's pictures are decoded, so it never flashes empty
-  const imgs = [...v.querySelectorAll('img')];
-  const ready = Promise.race([Promise.all(imgs.map(i => i.decode ? i.decode().catch(() => {}) : 0)), new Promise(r => setTimeout(r, 700))]);
+  const imgs = [...v.querySelectorAll('img.art')];
+  const ready = Promise.race([Promise.all(imgs.map(i => i.decode ? i.decode().catch(() => {}) : 0)), new Promise(r => setTimeout(r, 500))]);
   ready.then(() => { if (token !== renderToken) return; swap(v, parts); });
 }
 let renderToken = 0;
@@ -717,6 +723,6 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 
 (async function start() {
   try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {}
-  await Promise.race([warmArt(), new Promise(r => setTimeout(r, 1500))]);
   await load(); pickToday(true); render();
+  setTimeout(warmArt, 1200);
 })();
