@@ -2,7 +2,7 @@ import * as db from './db.js';
 import { parseSummary } from './parse.js';
 import { LAYERS } from './layers.js';
 
-export const VERSION = 'v4.3';
+export const VERSION = 'v4.4';
 const ART_V = '41';   // bump together with the ?a= in app.css whenever the art changes
 export const BUILT = '2026-12-15';
 
@@ -36,6 +36,38 @@ const fmtLong = s => { const d = dObj(s); return `${WD[d.getDay()]} · ${d.getDa
 const fmtShort = s => { const d = dObj(s); return `${d.getDate()} ${MON[d.getMonth()]}`; };
 const localDate = (t = new Date()) => `${t.getFullYear()}-${pad2(t.getMonth() + 1)}-${pad2(t.getDate())}`;
 const issueOf = sp => S.issues.find(i => i.id === sp.issueId);
+const inIssue = (sp, id) => sp.issueId === id || (sp.alsoIn || []).includes(id);
+/* ---------- repeats: the same phrase from two different days (or two different AIs) is one spell ---------- */
+// "can't hold a candle to (someone)" = "can't hold a candle to someone"; case, punctuation and placeholders don't count
+function sig(sp) {
+  const t = sp.type === 'trans' && sp.key ? sp.key : (sp.front || '').split('\n')[0];
+  return t.toLowerCase().replace(/[’‘]/g, "'").replace(/\([^)]*\)/g, ' ').replace(/\b(someone'?s?|something|somebody|sb|sth|one's)\b/g, ' ')
+    .replace(/[^a-z0-9' ]+/g, ' ').replace(/'/g, '').replace(/\s+/g, ' ').trim();
+}
+// fold b into a (a is the older one and stays)
+function fold(a, b) {
+  a.alsoIn = [...new Set([...(a.alsoIn || []), ...(b.issueId !== a.issueId ? [b.issueId] : []), ...(b.alsoIn || [])])].filter(x => x !== a.issueId);
+  a.star = a.star || b.star;
+  a.seen = (a.seen || 0) + (b.seen || 0);
+  a.lastSeen = Math.max(a.lastSeen || 0, b.lastSeen || 0);
+  a.known = a.known && b.known;
+  for (const k of ['note', 'meaning', 'rule', 'said', 'key']) if (!a[k] && b[k]) a[k] = b[k];
+  a.updatedAt = Date.now();
+  return a;
+}
+// tidy repeats already saved (runs on every open; writes only when it finds some)
+async function mergeRepeats() {
+  const by = new Map(), drop = [], changed = new Set();
+  for (const sp of [...S.spells].sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0))) {
+    const k = sig(sp); if (!k) continue;
+    const first = by.get(k);
+    if (!first) { by.set(k, sp); continue; }
+    fold(first, sp); changed.add(first); drop.push(sp.id);
+  }
+  if (!drop.length) return 0;
+  await db.putMany('spells', [...changed]); await db.delMany('spells', drop); await load();
+  return drop.length;
+}
 const dayLabel = iss => iss && iss.day ? `Day ${pad2(iss.day)}` : (iss ? fmtShort(iss.date) : '');
 
 
@@ -184,7 +216,7 @@ function pasteSheet() {
       const partner = out.querySelector('[data-f=partner]').value.trim();
       const id = 'en-' + date;
       const existing = S.issues.find(i => i.id === id);
-      const save = async () => { await saveIssue({ id, day, date, partner }, r.spells); close(); location.hash = '#/issue/' + id; toast(`${dayLabel({ day, date })} is printed`); };
+      const save = async () => { await saveIssue({ id, day, date, partner }, r.spells); close(); location.hash = '#/issue/' + id; toast(`${dayLabel({ day, date })} is printed` + (lastMerged ? ` · ${lastMerged} already in Zine, merged` : '')); };
       if (existing) confirmSheet(`${dayLabel(existing)} is already printed. Print it again?`, 'Reprint', save); else save();
     };
   };
@@ -311,16 +343,29 @@ async function saveIssue(meta, parsed) {
   const now = Date.now();
   const old = S.spells.filter(s => s.issueId === meta.id);
   const keep = new Map(old.map(s => [s.type + '|' + s.front.toLowerCase(), s]));
-  const spells = parsed.map((p, i) => {
+  const elsewhere = new Map(S.spells.filter(s => s.issueId !== meta.id).map(s => [sig(s), s]));
+  const twins = new Map(), seenHere = new Set(), spells = [];
+  parsed.forEach((p, i) => {
+    const k = sig(p);
+    if (k && seenHere.has(k)) return;              // the same phrase twice in one paste
+    seenHere.add(k);
+    const twin = k && elsewhere.get(k);
+    if (twin) {                                    // met again: it joins the old spell, and comes back into the deck
+      fold(twin, { ...p, issueId: meta.id });
+      if (p.type !== 'incant') twin.known = false; // the same slip twice means it isn't settled yet
+      twins.set(twin.id, twin); return;
+    }
     const prev = keep.get(p.type + '|' + p.front.toLowerCase());
-    return { ...p, id: prev ? prev.id : db.uid('s'), issueId: meta.id, order: i, createdAt: prev ? prev.createdAt : now, updatedAt: now, seen: prev ? prev.seen : 0, lastSeen: prev ? prev.lastSeen : 0, star: prev ? prev.star : false, known: prev ? prev.known : false };
+    spells.push({ ...p, id: prev ? prev.id : db.uid('s'), issueId: meta.id, order: i, createdAt: prev ? prev.createdAt : now, updatedAt: now, seen: prev ? prev.seen : 0, lastSeen: prev ? prev.lastSeen : 0, star: prev ? prev.star : false, known: prev ? prev.known : false });
   });
+  lastMerged = twins.size;
   const iss = { ...meta, kind: 'english', createdAt: (S.issues.find(i => i.id === meta.id) || {}).createdAt || now, updatedAt: now };
   await db.delMany('spells', old.map(s => s.id).filter(id => !spells.some(s => s.id === id)));
   await db.put('issues', iss);
-  await db.putMany('spells', spells);
+  await db.putMany('spells', [...spells, ...twins.values()]);
   await load(); pickToday(true);
 }
+let lastMerged = 0;
 
 function editSheet(sp, after) {
   const f = (k, label, rows = 2) => `<label>${label}</label><textarea data-k="${k}" style="min-height:${rows * 26 + 20}px">${esc(sp[k] || '')}</textarea>`;
@@ -351,7 +396,7 @@ async function doBackup() {
 function doRestore() {
   const inp = h('<input type="file" accept="application/json,.json" hidden>'); document.body.appendChild(inp);
   inp.onchange = async () => {
-    try { const json = JSON.parse(await inp.files[0].text()); const n = await db.restore(json); await load(); pickToday(true); render(); toast(`Restored · ${n} pieces merged`); }
+    try { const json = JSON.parse(await inp.files[0].text()); const n = await db.restore(json); await load(); pickToday(true); render(); await mergeRepeats(); toast(`Restored · ${n} pieces merged`); }
     catch (e) { toast('That file isn’t a Zine backup'); }
     inp.remove();
   };
@@ -528,7 +573,7 @@ function viewEnglish() {
     </div></div>
     <div class="blue">
       <div class="lbl"><span>ISSUES</span><span>${pad2(S.issues.length)}</span></div>
-      ${S.issues.map((i, n) => { const k = S.spells.filter(s => s.issueId === i.id).length; return `<a class="ticket" href="#/issue/${i.id}"><span class="d ib">${esc(dayLabel(i))}</span>${n === 0 ? '<span class="stamp">NEW</span>' : ''}<span class="r ib"><small>${esc(fmtLong(i.date).replace(/ · /g, ' ').toUpperCase().replace(/ \d{4}$/, ''))}</small><b>${plural(k, 'spell')}</b></span></a>`; }).join('')}
+      ${S.issues.map((i, n) => { const k = S.spells.filter(s => inIssue(s, i.id)).length; return `<a class="ticket" href="#/issue/${i.id}"><span class="d ib">${esc(dayLabel(i))}</span>${n === 0 ? '<span class="stamp">NEW</span>' : ''}<span class="r ib"><small>${esc(fmtLong(i.date).replace(/ · /g, ' ').toUpperCase().replace(/ \d{4}$/, ''))}</small><b>${plural(k, 'spell')}</b></span></a>`; }).join('')}
       <button class="ticket next" data-paste style="width:100%">DAY ${pad2(nextDay)} PRINTS TONIGHT</button>
     </div>
     <div class="colophon">ZIP’S CORNER · ZINE ${VERSION}</div>
@@ -540,7 +585,7 @@ function viewEnglish() {
 function viewIssue(id) {
   const iss = S.issues.find(i => i.id === id);
   if (!iss) { location.hash = '#/english'; return h('<div></div>'); }
-  const sps = S.spells.filter(s => s.issueId === id).sort((a, b) => ORDER[a.type] - ORDER[b.type] || a.order - b.order);
+  const sps = S.spells.filter(s => inIssue(s, id)).sort((a, b) => ORDER[a.type] - ORDER[b.type] || a.order - b.order);
   let html = '';
   for (const k of Object.keys(KIND)) {
     const list = sps.filter(s => s.type === k); if (!list.length) continue;
@@ -556,7 +601,15 @@ function viewIssue(id) {
   </div><div class="colophon">PRINTED AT NIGHT BY ZOI THE WITCH</div></div>`);
   el.querySelector('[data-more]').onclick = () => {
     const { sheet, close } = openSheet(`<div class="menu"><button data-del>Delete this issue <span>×</span></button></div>`);
-    sheet.querySelector('[data-del]').onclick = () => { close(); confirmSheet(`Delete ${dayLabel(iss)} and its ${sps.length} spells?`, 'Delete', async () => { await db.delMany('spells', sps.map(s => s.id)); await db.del('issues', id); await load(); pickToday(); location.hash = '#/english'; }); };
+    sheet.querySelector('[data-del]').onclick = () => { close(); confirmSheet(`Delete ${dayLabel(iss)} and its ${sps.length} spells?`, 'Delete', async () => {
+      // spells that also belong to another day move there instead of being lost
+      const gone = [], kept = [];
+      for (const sp of sps) {
+        const rest = [sp.issueId, ...(sp.alsoIn || [])].filter(x => x !== id);
+        if (!rest.length) { gone.push(sp.id); continue; }
+        sp.issueId = rest[0]; sp.alsoIn = rest.slice(1); kept.push(sp);
+      }
+      await db.delMany('spells', gone); await db.putMany('spells', kept); await db.del('issues', id); await load(); pickToday(); location.hash = '#/english'; }); };
   };
   return el;
 }
@@ -608,7 +661,7 @@ function viewFlip(params) {
   let deck = [], idx = 0, mode = 'all', kindF = null;
   if (params.get('issue')) {
     mode = 'issue';
-    deck = S.spells.filter(s => s.issueId === params.get('issue')).sort((a, b) => ORDER[a.type] - ORDER[b.type] || a.order - b.order);
+    deck = S.spells.filter(s => inIssue(s, params.get('issue'))).sort((a, b) => ORDER[a.type] - ORDER[b.type] || a.order - b.order);
     idx = Math.min(+params.get('i') || 0, deck.length - 1);
   } else if (params.get('kind')) {
     mode = 'kind'; kindF = params.get('kind');
@@ -846,6 +899,9 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 
 (async function start() {
   try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {}
-  await load(); pickToday(true); render();
+  await load();
+  const merged = await mergeRepeats();
+  pickToday(true); render();
+  if (merged) setTimeout(() => toast(`${merged} repeated ${merged === 1 ? 'spell' : 'spells'} merged`), 900);
   setTimeout(warmArt, 1200);
 })();
