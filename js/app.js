@@ -3,9 +3,9 @@ import { parseSummary } from './parse.js';
 import { LAYERS } from './layers.js';
 import { readLesson, runnable } from './lesson.js';
 
-export const VERSION = 'v5.0';
-const ART_V = '42';   // bump together with the ?a= in app.css whenever the art changes
-export const BUILT = '2026-12-28';
+export const VERSION = 'v5.1';
+const ART_V = '43';   // bump together with the ?a= in app.css whenever the art changes
+export const BUILT = '2026-12-29';
 
 const KIND = {
   trans: { name: 'Transfiguration', emb: 'zip-cape' },
@@ -769,8 +769,7 @@ function lessonFound(l, wrap, close) {
   };
 }
 // the three points are the figures that climbed off the homework
-const IMP = [['var(--A)', '<circle cx="14" cy="11" r="9"/>', 11], ['var(--Y)', '<path d="M14,1 L25,20 L3,20 Z"/>', 13], ['var(--O)', '<path d="M5,3 L23,2 L24,19 L6,20 Z"/>', 11]];
-const imp = k => { const [c, d, y] = IMP[k % 3]; return `<svg viewBox="0 0 28 30" class="imp" aria-hidden="true"><path d="M10,19 l-2,8 l-4,0 M18,19 l2,8 l4,0" fill="none" stroke="var(--B)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><g fill="${c}">${d}</g><ellipse cx="14" cy="${y}" rx="5" ry="4.2" fill="var(--paper)"/><circle cx="15" cy="${y}" r="2.1" fill="var(--maroon)"/></svg>`; };
+const imp = k => `<img class="imp" src="${IMG('imp' + (k % 3 + 1))}" alt="">`;
 function viewHexwork() {
   const n = S.lessons.length;
   const el = h(`<div class="view"><div class="print">
@@ -847,7 +846,7 @@ function swap(v, parts) {
   if (parts[0] !== 'flip' && v.classList.contains('home')) requestAnimationFrame(() => stageHome(v));
 }
 // keep every picture decoded in memory for the whole visit
-const ART_NAMES = ['home', ...Object.keys(LAYERS), 'cov-top', 'eng-top', 'hex-top', 'flip-bg', 'tile', 'zip-cape', 'shoe', 'mandrake2'];
+const ART_NAMES = ['home', ...Object.keys(LAYERS), 'cov-top', 'eng-top', 'hex-top', 'flip-bg', 'tile', 'zip-cape', 'shoe', 'mandrake2', 'imp1', 'imp2', 'imp3'];
 let ART = [];
 function warmArt() { ART = ART_NAMES.map(n => { const i = new Image(); i.src = IMG(n); return i; }); return Promise.all(ART.map(i => i.decode().catch(() => {}))); }
 document.addEventListener('keydown', e => flipState && flipState.key(e));
