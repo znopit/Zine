@@ -288,9 +288,6 @@ body.witch .glow{background:radial-gradient(closest-side,rgba(255,170,60,.8),rgb
 .musenav{display:flex;justify-content:space-between;align-items:center;margin-top:calc(var(--u)*30);color:var(--paper);font-family:var(--display);font-weight:800;font-size:calc(var(--u)*13)}
 .musenav button{color:var(--paper);font-weight:800;letter-spacing:.1em}
 .spread .delpic{position:fixed;left:14px;top:calc(var(--safe-t) + 10px);height:44px;padding:0 16px;border-radius:999px;background:var(--paper);color:var(--B);font-family:var(--display);font-weight:800;font-size:14px;z-index:2}
-.ri.muse{padding-left:calc(var(--u)*40);padding-right:calc(var(--u)*40)}
-.ri.muse .tarot{margin-top:calc(var(--u)*10);transform:rotate(-1.5deg)}
-.ri.muse .tarot .tm{font-size:calc(var(--u)*22)}
 
 .tarot{outline-color:var(--suit,var(--B))}
 .tarot .tt > span:first-child{display:flex;align-items:center;gap:calc(var(--u)*4)}

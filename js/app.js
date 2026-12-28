@@ -2,9 +2,9 @@ import * as db from './db.js';
 import { parseSummary } from './parse.js';
 import { LAYERS } from './layers.js';
 
-export const VERSION = 'v4.4';
+export const VERSION = 'v4.5';
 const ART_V = '41';   // bump together with the ?a= in app.css whenever the art changes
-export const BUILT = '2026-12-15';
+export const BUILT = '2026-12-28';
 
 const KIND = {
   trans: { name: 'Transfiguration', emb: 'zip-cape' },
@@ -486,9 +486,7 @@ function pressRun(el) {
     if (roll.children.length > 240) return;
     const batch = draw(Math.min(8, S.spells.length), new Set(recent.slice(-Math.min(15, S.spells.length - 1))));
     batch.forEach(s => recent.push(s.id));
-    let html = batch.map(rollItem).join('');
-    if (S.muse.length) { const m = S.muse[(roll.children.length / 9 | 0) % S.muse.length]; html = html.replace(/(<a class="ri[\s\S]*?<\/a>){4}/, x => x + `<a class="ri muse" href="#/coven/${m.id}"><span class="rh"><span>FROM THE COVEN · ${esc(suitOf(m).name.toUpperCase())}</span><i></i></span>${tarot(m)}</a>`); }
-    roll.insertAdjacentHTML('beforeend', html);
+    roll.insertAdjacentHTML('beforeend', batch.map(rollItem).join(''));
   };
   add(); add();
   let busy = false;
