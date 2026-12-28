@@ -1,5 +1,5 @@
 // Local storage in IndexedDB. Nothing leaves the device unless Zoi backs it up.
-const NAME = 'zine', VER = 2;
+const NAME = 'zine', VER = 3;
 let dbp = null;
 
 function open() {
@@ -10,11 +10,12 @@ function open() {
       const d = r.result;
       if (!d.objectStoreNames.contains('issues')) d.createObjectStore('issues', { keyPath: 'id' });
       if (!d.objectStoreNames.contains('spells')) { const s = d.createObjectStore('spells', { keyPath: 'id' }); s.createIndex('issue', 'issueId'); }
-      if (!d.objectStoreNames.contains('gazette')) d.createObjectStore('gazette', { keyPath: 'id' });
       if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta', { keyPath: 'k' });
       if (!d.objectStoreNames.contains('muse')) d.createObjectStore('muse', { keyPath: 'id' });   // v2: Coven (Muse cards)
+      if (!d.objectStoreNames.contains('lessons')) d.createObjectStore('lessons', { keyPath: 'id' });   // v3: Hexwork (lessons)
+      if (d.objectStoreNames.contains('gazette')) d.deleteObjectStore('gazette');                          // v3: the Gazette closed; Zoi asked for its pages to go
     };
-    r.onsuccess = () => res(r.result);
+    r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); res(r.result); };
     r.onerror = () => rej(r.error);
   });
   return dbp;
@@ -47,12 +48,10 @@ const blobToData = b => new Promise(r => { const f = new FileReader(); f.onload 
 const dataToBlob = async d => (await fetch(d)).blob();
 
 export async function backup() {
-  const [issues, spells, gaz, mus] = await Promise.all([all('issues'), all('spells'), all('gazette'), all('muse')]);
-  const gazette = [];
-  for (const g of gaz) gazette.push({ ...g, blob: undefined, data: await blobToData(g.blob) });
+  const [issues, spells, lessons, mus] = await Promise.all([all('issues'), all('spells'), all('lessons'), all('muse')]);
   const muse = [];
   for (const m of mus) muse.push({ ...m, pics: await Promise.all((m.pics || []).map(blobToData)) });
-  return { app: 'zine', v: 2, at: new Date().toISOString(), issues, spells, gazette, muse };
+  return { app: 'zine', v: 3, at: new Date().toISOString(), issues, spells, lessons, muse };
 }
 
 // Merge only: adds what is missing, keeps the newer copy of what exists, deletes nothing.
@@ -60,12 +59,8 @@ export async function restore(json) {
   if (!json || json.app !== 'zine') throw new Error('Not a Zine backup');
   const newer = (a, b) => !a || (b.updatedAt || b.createdAt || 0) >= (a.updatedAt || a.createdAt || 0);
   let n = 0;
-  for (const store of ['issues', 'spells']) {
+  for (const store of ['issues', 'spells', 'lessons']) {
     for (const v of json[store] || []) { const cur = await get(store, v.id); if (newer(cur, v)) { await put(store, v); n++; } }
-  }
-  for (const g of json.gazette || []) {
-    if (await get('gazette', g.id)) continue;
-    const { data, ...rest } = g; await put('gazette', { ...rest, blob: await dataToBlob(data) }); n++;
   }
   for (const m of json.muse || []) {
     const cur = await get('muse', m.id); if (!newer(cur, m)) continue;

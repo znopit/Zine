@@ -1,9 +1,10 @@
 import * as db from './db.js';
 import { parseSummary } from './parse.js';
 import { LAYERS } from './layers.js';
+import { readLesson, runnable } from './lesson.js';
 
-export const VERSION = 'v4.5';
-const ART_V = '41';   // bump together with the ?a= in app.css whenever the art changes
+export const VERSION = 'v5.0';
+const ART_V = '42';   // bump together with the ?a= in app.css whenever the art changes
 export const BUILT = '2026-12-28';
 
 const KIND = {
@@ -19,7 +20,7 @@ const ICON = {
 };
 
 const $app = document.getElementById('app');
-let S = { issues: [], spells: [], gazette: [], muse: [] };
+let S = { issues: [], spells: [], lessons: [], muse: [] };
 let today = null; // the spell on the home print
 let flipState = null;
 
@@ -119,12 +120,12 @@ function speakText(sp) { return sp.type === 'curse' ? sp.front.split('\n').join(
 
 /* ---------- data ---------- */
 async function load() {
-  const [issues, spells, gazette, muse] = await Promise.all([db.all('issues'), db.all('spells'), db.all('gazette'), db.all('muse')]);
+  const [issues, spells, lessons, muse] = await Promise.all([db.all('issues'), db.all('spells'), db.all('lessons'), db.all('muse')]);
   muse.sort((a, b) => (b.no || 0) - (a.no || 0) || (b.date || '').localeCompare(a.date || ''));
   issues.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   spells.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-  gazette.sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.createdAt - a.createdAt);
-  S = { issues, spells, gazette, muse };
+  lessons.sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.createdAt - a.createdAt);
+  S = { issues, spells, lessons, muse };
 }
 function weight(sp, now) {
   const age = (now - (sp.createdAt || now)) / 864e5;
@@ -175,14 +176,12 @@ function confirmSheet(title, yes, fn) {
 
 function menuSheet() {
   const { sheet, close } = openSheet(`<div class="menu">
-    <button data-a="paste">Paste notes or a card <span>→</span></button>
-    <button data-a="gaz">Hand Eon a Gazette <span>→</span></button>
+    <button data-a="paste">Paste something new <span>→</span></button>
     <button data-a="backup">Backup <span>↓</span></button>
     <button data-a="restore">Restore <span>↑</span></button>
   </div>
   <div class="modes"><span>Colours</span><div>${[['auto', 'Auto'], ['night', 'Night print'], ['witch', 'Witch hour']].map(([k, t]) => `<button class="chip${modePref === k ? ' on' : ''}" data-mode="${k}">${t}</button>`).join('')}</div><small>Auto turns to witch hour at midnight.</small></div><div class="ver">ZINE ${VERSION} · ${BUILT} · KEPT OFFLINE, ON THIS DEVICE</div>`);
   sheet.querySelector('[data-a=paste]').onclick = () => { close(); setTimeout(pasteSheet, 300); };
-  sheet.querySelector('[data-a=gaz]').onclick = () => { close(); location.hash = '#/gazette'; setTimeout(pickGazette, 350); };
   sheet.querySelector('[data-a=backup]').onclick = () => { close(); doBackup(); };
   sheet.querySelector('[data-a=restore]').onclick = () => { close(); doRestore(); };
   sheet.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { modePref = b.dataset.mode; try { localStorage.setItem(MODE_KEY, modePref); } catch (e) {} close(); applyMode(); warmArt(); render(); });
@@ -190,13 +189,15 @@ function menuSheet() {
 
 function pasteSheet() {
   const wrap = h(`<div><h3>Paste it here</h3>
-    <textarea placeholder="Eon’s wrap-up (Expression Upgrade, Grammar Drift, Decode) — or a Muse card from Zip."></textarea>
+    <textarea placeholder="Today’s English wrap-up, a card for the Coven, or a whole Hexwork lesson."></textarea>
     <div class="acts"><button class="btn" data-read>Read it <span>→</span></button></div>
     <div class="out"></div></div>`);
   const { sheet, close } = openSheet(wrap);
   const ta = wrap.querySelector('textarea');
   setTimeout(() => ta.focus(), 300);
   wrap.querySelector('[data-read]').onclick = () => {
+    const lesson = readLesson(ta.value);
+    if (lesson) return lessonFound(lesson, wrap, close);
     const cards = readMuse(ta.value);
     if (cards.length) return museFound(cards, wrap, close);
     const r = parseSummary(ta.value);
@@ -445,8 +446,8 @@ function viewHome() {
         <div class="sub ib${p.cjk ? ' cjk' : ''}">${esc(p.sub)}</div>
       </div>
       ${hot(14, 280, 150, 154, 'href="#/english" aria-label="English"')}
-      ${hot(272, 262, 120, 210, 'href="#/gazette" aria-label="Gazette"')}
-      ${hot(300, 300, 90, 120, 'href="#/coven" aria-label="Coven"')}
+      ${hot(268, 370, 124, 100, 'href="#/hexwork" aria-label="Hexwork"')}
+      ${hot(286, 256, 104, 112, 'href="#/coven" aria-label="Coven"')}
       ${hot(186, 470, 176, 132, `href="#/flip?all=1" aria-label="Flip all spells"`)}
       ${hot(222, 404, 50, 78, 'href="javascript:void 0" data-jup aria-label="Jupiter remembers an old spell"')}
       ${hot(108, 392, 82, 216, 'href="javascript:void 0" data-paste aria-label="Print a new issue: paste today’s notes"')}
@@ -751,86 +752,70 @@ function viewFlip(params) {
   return el;
 }
 
-/* ---------- gazette ---------- */
-function pickGazette() {
-  const inp = h('<input type="file" accept="image/*" multiple hidden>'); document.body.appendChild(inp);
-  inp.onchange = async () => {
-    const files = [...inp.files]; let last = null;
-    for (const f of files) {
-      const bmp = await createImageBitmap(f).catch(() => null);
-      const date = localDate(new Date(f.lastModified || Date.now()));
-      const g = { id: db.uid('g'), date, blob: f, w: bmp ? bmp.width : 0, h: bmp ? bmp.height : 0, createdAt: Date.now() };
-      await db.put('gazette', g); last = g;
-    }
-    inp.remove(); await load();
-    if (last) { toast(files.length > 1 ? `${files.length} issues delivered` : 'Eon filed it'); location.hash = '#/gazette/' + last.id; render(); }
+/* ---------- Hexwork: Eon's interactive lessons ---------- */
+function lessonFound(l, wrap, close) {
+  const out = wrap.querySelector('.out');
+  const cur = S.lessons.find(x => x.title === l.title);
+  out.innerHTML = `<p class="muted" style="font-size:13px;margin-top:14px">A lesson for Hexwork</p>
+    <div class="prev"><div class="it"><span class="k">LESSON</span><span>${esc(l.title)}</span></div>${l.points.map(p => `<div class="it"><span class="k"></span><span>${esc(p.t)}</span></div>`).join('')}</div>
+    ${l.cut ? '<p style="font-size:13px;color:var(--O);font-weight:700">The end of the page is missing. Copy the whole code again if the lesson doesn’t work.</p>' : ''}
+    <div class="acts"><button class="btn wide" data-save><span>${cur ? 'Replace the old one' : 'Let it out'}</span><span>→</span></button></div>`;
+  out.querySelector('[data-save]').onclick = async () => {
+    const now = Date.now();
+    const rec = { id: cur ? cur.id : db.uid('h'), no: l.no || (cur && cur.no) || S.lessons.reduce((n, x) => Math.max(n, x.no || 0), 0) + 1, date: l.date || (cur && cur.date) || localDate(), title: l.title, theme: l.theme, points: l.points, cover: l.cover, html: l.html, css: '', createdAt: cur ? cur.createdAt : now, updatedAt: now };
+    await db.put('lessons', rec); await load(); close();
+    if (location.hash === '#/hexwork') render(); else location.hash = '#/hexwork';
+    toast('Eon brought it in');
   };
-  inp.click();
 }
-const urls = new Map();
-const blobUrl = g => { if (!urls.has(g.id)) urls.set(g.id, URL.createObjectURL(g.blob)); return urls.get(g.id); };
-
-function viewGazette(id) {
-  const g = S.gazette.find(x => x.id === id) || S.gazette[0];
+// the three points are the figures that climbed off the homework
+const IMP = [['var(--A)', '<circle cx="14" cy="11" r="9"/>', 11], ['var(--Y)', '<path d="M14,1 L25,20 L3,20 Z"/>', 13], ['var(--O)', '<path d="M5,3 L23,2 L24,19 L6,20 Z"/>', 11]];
+const imp = k => { const [c, d, y] = IMP[k % 3]; return `<svg viewBox="0 0 28 30" class="imp" aria-hidden="true"><path d="M10,19 l-2,8 l-4,0 M18,19 l2,8 l4,0" fill="none" stroke="var(--B)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><g fill="${c}">${d}</g><ellipse cx="14" cy="${y}" rx="5" ry="4.2" fill="var(--paper)"/><circle cx="15" cy="${y}" r="2.1" fill="var(--maroon)"/></svg>`; };
+function viewHexwork() {
+  const n = S.lessons.length;
   const el = h(`<div class="view"><div class="print">
-    <img class="art" src="${IMG('gaz-top')}" alt="Eon flies in with the Gazette on a line">
+    <img class="art" src="${IMG('hex-top')}" alt="Eon holds up a long sheet of homework; the shapes printed on it have opened their eyes and are walking off the paper, while Juno watches from behind the desk">
     <div class="ov">
-      ${tx(24, 162, 7.6, 'k', g ? esc(fmtLong(g.date).toUpperCase()) + ' · ZOI ART MUSE' : 'NOTHING DELIVERED YET', { ls: 1.3 })}
+      ${tx(24, 162, 7.6, 'k', n ? `${plural(n, 'lesson').toUpperCase()} · BROUGHT IN BY EON` : 'EON IS ON HIS WAY', { ls: 1.3 })}
       ${hot(14, 18, 92, 36, 'href="#/" aria-label="Back to Zine"')}
       ${hot(338, 10, 56, 62, 'href="javascript:void 0" data-menu aria-label="Menu"')}
-      ${hot(300, 120, 94, 104, 'href="javascript:void 0" data-add aria-label="Hand Eon a new issue"')}
+      ${hot(304, 112, 90, 100, 'href="javascript:void 0" data-paste aria-label="Bring in a new lesson"')}
     </div></div>
-    <div class="blue" style="padding-top:0;display:flow-root">
-      <div class="gsheet"><i class="peg" style="left:12%"></i><i class="peg" style="right:12%"></i><div data-reader></div></div>
-      <div data-pager></div>
-      <div class="lbl" style="margin-top:${U(34)}"><span>${S.gazette.length > 1 ? 'BACK ISSUES' : ''}</span><span>${S.gazette.length > 1 ? pad2(S.gazette.length) : ''}</span></div>
-      <div class="line2" style="${S.gazette.length > 1 ? '' : 'visibility:hidden'}"><svg viewBox="0 0 400 26" preserveAspectRatio="none"><path d="M0,6 Q200,22 400,4" fill="none" stroke="#EEEBE3" stroke-width="1.5"/></svg></div>
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:${U(10)};margin-top:${U(-14)}">
-        <div class="backs">${S.gazette.length > 1 ? S.gazette.map(x => `<button data-g="${x.id}"><i class="peg"></i><div class="th${g && x.id === g.id ? ' cur' : ''}" style="background-image:url(${blobUrl(x)})"></div><span>${esc(fmtShort(x.date).toUpperCase())}</span></button>`).join('') : ''}</div>
-        <button data-add style="width:${U(134)};flex:none;margin-top:${U(10)}" aria-label="Add an issue"><img src="${IMG('envelope')}" alt="+ Add an issue"></button>
-      </div>
+    <div class="blue">
+      ${S.lessons.map(l => `<a class="hexcard" href="#/hexwork/${l.id}">
+        <span class="hh"><span>LESSON ${pad2(l.no || 0)}${l.theme ? ' · ' + esc(l.theme.toUpperCase()) : ''}</span><span>${esc(fmtShort(l.date).toUpperCase())}</span></span>
+        ${l.cover ? `<span class="hc"><img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(l.cover)}" alt=""></span>` : ''}
+        <span class="ht">${esc(l.title)}</span>
+        ${l.points.map((p, k) => `<span class="hp">${imp(k)}<span><b>${esc(p.t)}</b>${p.d ? `<i>${esc(p.d)}</i>` : ''}</span></span>`).join('')}
+        <span class="hgo"><span>PLAY IT AGAIN</span><span>→</span></span></a>`).join('')}
+      <button class="ticket next" data-paste style="width:100%">PASTE A LESSON FROM EON</button>
     </div>
-    <div class="colophon">DELIVERED BY EON · ZINE</div>
+    <div class="colophon">SET BY EON · ZINE ${VERSION}</div>
   </div>`);
-  el.querySelectorAll('[data-add]').forEach(b => b.onclick = e => { e.preventDefault(); pickGazette(); });
-  el.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { location.hash = '#/gazette/' + b.dataset.g; });
-  const reader = el.querySelector('[data-reader]');
-  if (!g) { reader.innerHTML = `<div class="ib" style="padding:${U(40)} ${U(18)};text-align:center;font-family:var(--display);font-weight:700;font-size:${U(13)};line-height:1.5">Save the magazine page from Gemini to Photos, then hand it to Eon: tap him, or the envelope.</div>`; return el; }
-  const spread = g.w > g.h * 1.15;
-  let page = 0; const pages = spread ? 2 : 1;
-  reader.innerHTML = `<div class="pagebox" style="aspect-ratio:${spread ? g.w / 2 : g.w} / ${g.h}"><img src="${blobUrl(g)}" alt="Gazette page" style="${spread ? 'width:200%;left:0' : 'width:100%;left:0'}"></div>`;
-  el.querySelector('[data-pager]').innerHTML = `<div class="pager"><span class="dots">${pages > 1 ? '<i class="on"></i><i></i>' : ''}<span style="margin-left:8px" data-pn>${pages > 1 ? '1 / 2' : ''}</span></span><span class="tip" style="margin-left:auto">TAP TO READ CLOSE</span><button data-more aria-label="Edit this issue" style="color:var(--paper);font-weight:800;font-size:${U(15)};letter-spacing:.1em;padding:0 0 0 ${U(10)}">•••</button></div>`;
-  const box = reader.querySelector('.pagebox'), img = box.querySelector('img');
-  const setPage = p => { page = Math.max(0, Math.min(pages - 1, p)); img.style.left = `-${page * 100}%`; el.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i === page)); const pn = el.querySelector('[data-pn]'); if (pages > 1) pn.textContent = `${page + 1} / 2`; };
-  let sx = 0, mv = false;
-  box.addEventListener('pointerdown', e => { sx = e.clientX; mv = false; });
-  box.addEventListener('pointermove', e => { if (Math.abs(e.clientX - sx) > 8) mv = true; });
-  box.addEventListener('pointerup', e => {
-    const dx = e.clientX - sx;
-    if (mv && Math.abs(dx) > 40) setPage(page + (dx < 0 ? 1 : -1));
-    else if (!mv) openSpread(g, page);
-  });
-  el.querySelector('[data-more]').onclick = () => {
-    const { sheet, close } = openSheet(`<h3>This issue</h3><label>Date</label><input type="date" data-d value="${g.date}"><div class="acts"><button class="btn" data-s>Save</button><button class="chip" data-del>Delete issue</button></div>`);
-    sheet.querySelector('[data-s]').onclick = async () => { g.date = sheet.querySelector('[data-d]').value || g.date; await db.put('gazette', g); await load(); close(); render(); };
-    sheet.querySelector('[data-del]').onclick = () => { close(); confirmSheet('Delete this Gazette issue?', 'Delete', async () => { await db.del('gazette', g.id); await load(); location.hash = '#/gazette'; render(); }); };
-  };
+  el.querySelectorAll('[data-paste]').forEach(b => b.onclick = e => { e.preventDefault(); pasteSheet(); });
   return el;
 }
-function openSpread(g, page = 0) {
-  const spread = g.w > g.h * 1.15, base = spread ? 200 : 100;
-  const ov = h(`<div class="spread"><div class="sc"><img src="${blobUrl(g)}" alt="Gazette page" style="width:${base}vw"></div><button class="x" aria-label="Close">✕</button><span class="tip">DOUBLE-TAP TO ZOOM</span></div>`);
-  document.body.appendChild(ov);
-  const sc = ov.querySelector('.sc'), img = sc.querySelector('img');
-  requestAnimationFrame(() => { sc.scrollLeft = page * innerWidth; });
-  ov.querySelector('.x').onclick = () => ov.remove();
-  let lastTap = 0, z = 1;
-  img.addEventListener('click', e => {
-    const n = Date.now(); if (n - lastTap > 320) { lastTap = n; return; } lastTap = 0;
-    const r = img.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
-    z = z === 1 ? 2.4 : 1; img.style.width = base * z + 'vw';
-    requestAnimationFrame(() => { sc.scrollLeft = fx * img.offsetWidth - innerWidth / 2; sc.scrollTop = fy * img.offsetHeight - innerHeight / 2; });
-  });
+function viewLesson(id) {
+  const l = S.lessons.find(x => x.id === id);
+  if (!l) { location.hash = '#/hexwork'; return h('<div></div>'); }
+  const el = h(`<div class="reader"><div class="bar"><a href="#/hexwork">← Hexwork</a><button data-more aria-label="More">•••</button></div></div>`);
+  const fr = document.createElement('iframe');
+  fr.setAttribute('sandbox', 'allow-scripts'); fr.title = l.title; fr.srcdoc = runnable(l);
+  el.appendChild(fr);
+  const keep = async e => {
+    if (!fr.isConnected) return window.removeEventListener('message', keep);
+    const c = e.source === fr.contentWindow && e.data && e.data.hexcss;
+    if (typeof c !== 'string' || c.length > 400000 || l.css) return;
+    window.removeEventListener('message', keep);
+    l.css = c; await db.put('lessons', l);
+  };
+  setTimeout(() => window.addEventListener('message', keep), 0);
+  el.querySelector('[data-more]').onclick = () => {
+    const { sheet, close } = openSheet(`<div class="menu"><button data-again>Start it over <span>↺</span></button><button data-del>Delete this lesson <span>×</span></button></div>`);
+    sheet.querySelector('[data-again]').onclick = () => { close(); fr.srcdoc = runnable(l); };
+    sheet.querySelector('[data-del]').onclick = () => { close(); confirmSheet(`Delete “${l.title}”?`, 'Delete', async () => { await db.del('lessons', l.id); await load(); location.hash = '#/hexwork'; }); };
+  };
+  return el;
 }
 
 /* ---------- router ---------- */
@@ -845,7 +830,7 @@ function render() {
   else if (parts[0] === 'english') v = viewEnglish();
   else if (parts[0] === 'issue') v = viewIssue(parts[1]);
   else if (parts[0] === 'flip') v = viewFlip(params);
-  else if (parts[0] === 'gazette') v = viewGazette(parts[1]);
+  else if (parts[0] === 'hexwork') v = parts[1] ? viewLesson(parts[1]) : viewHexwork();
   else if (parts[0] === 'coven') v = parts[1] ? viewMuse(parts[1]) : viewCoven();
   else v = viewHome();
   const token = ++renderToken;
@@ -862,7 +847,7 @@ function swap(v, parts) {
   if (parts[0] !== 'flip' && v.classList.contains('home')) requestAnimationFrame(() => stageHome(v));
 }
 // keep every picture decoded in memory for the whole visit
-const ART_NAMES = ['home', ...Object.keys(LAYERS), 'cov-top', 'eng-top', 'gaz-top', 'flip-bg', 'tile', 'zip-cape', 'shoe', 'mandrake2', 'envelope'];
+const ART_NAMES = ['home', ...Object.keys(LAYERS), 'cov-top', 'eng-top', 'hex-top', 'flip-bg', 'tile', 'zip-cape', 'shoe', 'mandrake2'];
 let ART = [];
 function warmArt() { ART = ART_NAMES.map(n => { const i = new Image(); i.src = IMG(n); return i; }); return Promise.all(ART.map(i => i.decode().catch(() => {}))); }
 document.addEventListener('keydown', e => flipState && flipState.key(e));
@@ -875,7 +860,7 @@ document.addEventListener('visibilitychange', () => {
   checkUpdate();
   modeTick();
 });
-function modeTick() { const before = `${witch}|${late}`; if (applyMode() !== before) { warmArt(); if (!(location.hash.slice(1) || '/').startsWith('/flip')) render(); } }
+function modeTick() { const before = `${witch}|${late}`; if (applyMode() !== before) { warmArt(); if (!/^#\/(flip|hexwork\/)/.test(location.hash)) render(); } }
 setInterval(modeTick, 60e3);
 
 /* ---------- service worker ---------- */
@@ -890,7 +875,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   }, 4000)).catch(() => {});
   let reloaded = false; const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!hadController || reloaded || document.querySelector('.sheet.show,.spread')) return;
+    if (!hadController || reloaded || document.querySelector('.sheet.show,.spread,.reader')) return;
     reloaded = true; location.reload();
   });
 }
