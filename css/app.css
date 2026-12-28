@@ -151,7 +151,6 @@ body.witch .spread{background-image:url(../img/w/tile.webp?a=43)}
 .st.star.on{background:var(--Y)}.st.star.on svg path{fill:var(--B)}
 .st.speak{background:var(--A)}
 .know{height:46px;padding:0 22px;border-radius:999px;background:var(--O);color:var(--paper);font-family:var(--display);font-weight:800;font-size:15px}
-.know.on{background:var(--maroon)}
 .more{height:46px;width:60px;border-radius:999px;background:var(--paper);color:var(--B);font-weight:800;letter-spacing:.1em}
 .hint{text-align:center;margin-top:12px;color:var(--paper);font-family:var(--display);font-weight:700;font-size:8px;letter-spacing:.18em}
 
@@ -300,3 +299,6 @@ body.witch .glow{background:radial-gradient(closest-side,rgba(255,170,60,.8),rgb
 .suits button.on{background:var(--paper);color:var(--B)}
 .newcard{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(var(--u)*8);min-height:calc(var(--u)*200);border:1.5px dashed var(--paper);color:var(--paper);font-family:var(--display);font-weight:700;font-size:calc(var(--u)*8.5);letter-spacing:.16em;text-align:center;padding:calc(var(--u)*10)}
 .newcard span{font-size:calc(var(--u)*40);font-weight:800;line-height:1;letter-spacing:0}
+.toast button{margin-left:14px;color:var(--O);font-weight:800}
+.ticket.heart{background:var(--Y);margin-top:calc(var(--u)*4)}
+.toast.up{bottom:auto;top:calc(var(--safe-t) + 52px)}

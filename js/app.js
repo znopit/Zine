@@ -3,7 +3,7 @@ import { parseSummary } from './parse.js';
 import { LAYERS } from './layers.js';
 import { readLesson, runnable } from './lesson.js';
 
-export const VERSION = 'v5.1';
+export const VERSION = 'v5.2';
 const ART_V = '43';   // bump together with the ?a= in app.css whenever the art changes
 export const BUILT = '2026-12-29';
 
@@ -20,7 +20,7 @@ const ICON = {
 };
 
 const $app = document.getElementById('app');
-let S = { issues: [], spells: [], lessons: [], muse: [] };
+let S = { issues: [], spells: [], heart: [], all: [], lessons: [], muse: [] };   // spells = in play · heart = known by heart, kept only so they never come back as new
 let today = null; // the spell on the home print
 let flipState = null;
 
@@ -52,6 +52,7 @@ function fold(a, b) {
   a.seen = (a.seen || 0) + (b.seen || 0);
   a.lastSeen = Math.max(a.lastSeen || 0, b.lastSeen || 0);
   a.known = a.known && b.known;
+  a.done = !!(a.done && b.done);
   for (const k of ['note', 'meaning', 'rule', 'said', 'key']) if (!a[k] && b[k]) a[k] = b[k];
   a.updatedAt = Date.now();
   return a;
@@ -59,7 +60,7 @@ function fold(a, b) {
 // tidy repeats already saved (runs on every open; writes only when it finds some)
 async function mergeRepeats() {
   const by = new Map(), drop = [], changed = new Set();
-  for (const sp of [...S.spells].sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0))) {
+  for (const sp of [...S.all].sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0))) {
     const k = sig(sp); if (!k) continue;
     const first = by.get(k);
     if (!first) { by.set(k, sp); continue; }
@@ -101,9 +102,13 @@ const hot = (x, y, w, hh, attr) => `<a class="hot" style="left:${U(x)};top:${U(y
 const ib2 = (t, cls = '') => `<span class="ib2 ${cls}" data-t="${esc(t)}">${esc(t)}</span>`;
 const kb = (t, cls = '', st = '') => `<span class="kb ${cls}" data-t="${esc(t)}" style="${st}">${esc(t)}</span>`;
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-function toast(msg) {
-  const t = h(`<div class="toast">${esc(msg)}</div>`); document.body.appendChild(t); setTimeout(() => t.remove(), 2200);
+function toast(msg, act, fn) {
+  document.querySelectorAll('.toast').forEach(t => t.remove());
+  const t = h(`<div class="toast${act ? ' up' : ''}">${esc(msg)}${act ? `<button>${esc(act)}</button>` : ''}</div>`); document.body.appendChild(t);
+  if (act) t.querySelector('button').onclick = () => { t.remove(); fn(); };
+  setTimeout(() => t.remove(), act ? 4500 : 2200);
 }
+const setHeart = async (sp, on) => { sp.done = on; sp.known = false; sp.updatedAt = Date.now(); await db.put('spells', sp); await load(); pickToday(); };
 function speak(text) {
   try {
     const synth = window.speechSynthesis; if (!synth) return toast('No voice on this device');
@@ -125,7 +130,7 @@ async function load() {
   issues.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   spells.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   lessons.sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.createdAt - a.createdAt);
-  S = { issues, spells, lessons, muse };
+  S = { issues, spells: spells.filter(s => !s.done), heart: spells.filter(s => s.done), all: spells, lessons, muse };
 }
 function weight(sp, now) {
   const age = (now - (sp.createdAt || now)) / 864e5;
@@ -342,9 +347,9 @@ function viewMuse(id) {
 
 async function saveIssue(meta, parsed) {
   const now = Date.now();
-  const old = S.spells.filter(s => s.issueId === meta.id);
+  const old = S.all.filter(s => s.issueId === meta.id);
   const keep = new Map(old.map(s => [s.type + '|' + s.front.toLowerCase(), s]));
-  const elsewhere = new Map(S.spells.filter(s => s.issueId !== meta.id).map(s => [sig(s), s]));
+  const elsewhere = new Map(S.all.filter(s => s.issueId !== meta.id).map(s => [sig(s), s]));
   const twins = new Map(), seenHere = new Set(), spells = [];
   parsed.forEach((p, i) => {
     const k = sig(p);
@@ -352,12 +357,14 @@ async function saveIssue(meta, parsed) {
     seenHere.add(k);
     const twin = k && elsewhere.get(k);
     if (twin) {                                    // met again: it joins the old spell, and comes back into the deck
+      const heart = twin.done;
       fold(twin, { ...p, issueId: meta.id });
-      if (p.type !== 'incant') twin.known = false; // the same slip twice means it isn't settled yet
+      twin.done = heart && p.type === 'incant';    // by heart stays by heart when someone else says it …
+      if (p.type !== 'incant') twin.known = false; // … but the same slip twice means it isn't settled yet
       twins.set(twin.id, twin); return;
     }
     const prev = keep.get(p.type + '|' + p.front.toLowerCase());
-    spells.push({ ...p, id: prev ? prev.id : db.uid('s'), issueId: meta.id, order: i, createdAt: prev ? prev.createdAt : now, updatedAt: now, seen: prev ? prev.seen : 0, lastSeen: prev ? prev.lastSeen : 0, star: prev ? prev.star : false, known: prev ? prev.known : false });
+    spells.push({ ...p, id: prev ? prev.id : db.uid('s'), issueId: meta.id, order: i, createdAt: prev ? prev.createdAt : now, updatedAt: now, seen: prev ? prev.seen : 0, lastSeen: prev ? prev.lastSeen : 0, star: prev ? prev.star : false, known: prev ? prev.known : false, done: prev ? !!prev.done : false, alsoIn: prev ? prev.alsoIn || [] : [] });
   });
   lastMerged = twins.size;
   const iss = { ...meta, kind: 'english', createdAt: (S.issues.find(i => i.id === meta.id) || {}).createdAt || now, updatedAt: now };
@@ -574,6 +581,7 @@ function viewEnglish() {
       <div class="lbl"><span>ISSUES</span><span>${pad2(S.issues.length)}</span></div>
       ${S.issues.map((i, n) => { const k = S.spells.filter(s => inIssue(s, i.id)).length; return `<a class="ticket" href="#/issue/${i.id}"><span class="d ib">${esc(dayLabel(i))}</span>${n === 0 ? '<span class="stamp">NEW</span>' : ''}<span class="r ib"><small>${esc(fmtLong(i.date).replace(/ · /g, ' ').toUpperCase().replace(/ \d{4}$/, ''))}</small><b>${plural(k, 'spell')}</b></span></a>`; }).join('')}
       <button class="ticket next" data-paste style="width:100%">DAY ${pad2(nextDay)} PRINTS TONIGHT</button>
+      ${S.heart.length ? `<a class="ticket heart" href="#/heart"><span class="d ib">By heart</span><span class="r ib"><b>${S.heart.length} →</b></span></a>` : ''}
     </div>
     <div class="colophon">ZIP’S CORNER · ZINE ${VERSION}</div>
   </div>`);
@@ -581,6 +589,25 @@ function viewEnglish() {
   return el;
 }
 
+const shortOf = s => s.type === 'trans' && s.key ? s.key : s.front.split('\n')[0];
+// everything known by heart: out of the pile, still on record, one tap away from coming back
+function viewHeart() {
+  if (!S.heart.length) { location.hash = '#/english'; return h('<div></div>'); }
+  const list = [...S.heart].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  const el = h(`<div class="view"><div style="height:calc(100cqw / 40)"></div><div class="blue">
+    <div class="topk"><a href="#/english">← English</a><button data-menu class="broom" aria-label="Menu">${ICON.broom}</button></div>
+    <div style="margin-top:${U(18)}">${kb('By heart', 'bigk', `font-size:${U(84)}`)}</div>
+    <div style="margin:${U(16)} 0 ${U(22)}"><span class="kick">${plural(list.length, 'spell')} you don’t need to see again</span></div>
+    ${list.map(s => `<button class="ticket spellrow" data-id="${s.id}" style="width:100%;text-align:left"><span class="s ib">${esc(shortOf(s))}</span></button>`).join('')}
+  </div><div class="colophon">PRINTED AT NIGHT BY ZOI THE WITCH</div></div>`);
+  el.querySelectorAll('[data-id]').forEach(b => b.onclick = () => {
+    const sp = S.heart.find(x => x.id === b.dataset.id);
+    const { sheet, close } = openSheet(`<h3>${esc(shortOf(sp))}</h3>${sp.meaning || sp.note ? `<p style="margin:8px 0 0;font-family:var(--cjk)">${esc(sp.meaning || sp.note)}</p>` : ''}<div class="acts"><button class="btn" data-b>Bring it back</button><button class="chip" data-n>Leave it</button></div>`);
+    sheet.querySelector('[data-n]').onclick = close;
+    sheet.querySelector('[data-b]').onclick = async () => { close(); await setHeart(sp, false); render(); toast('Back in the pile'); };
+  });
+  return el;
+}
 function viewIssue(id) {
   const iss = S.issues.find(i => i.id === id);
   if (!iss) { location.hash = '#/english'; return h('<div></div>'); }
@@ -596,14 +623,14 @@ function viewIssue(id) {
     <div style="margin-top:${U(18)}">${kb(dayLabel(iss), 'bigk', `font-size:${U(92)}`)}</div>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-top:${U(16)}"><span class="kick">${esc(fmtLong(iss.date))}${iss.partner ? ' · with ' + esc(iss.partner) : ''}</span><button class="kick" data-more aria-label="More" style="font-size:${U(14)}">•••</button></div>
     ${html}
-    <a class="pill" href="#/flip?issue=${id}&i=0"><span>Flip this issue</span><span>${sps.length} →</span></a>
+    ${sps.length ? `<a class="pill" href="#/flip?issue=${id}&i=0"><span>Flip this issue</span><span>${sps.length} →</span></a>` : '<div class="empty">You know this whole issue by heart.</div>'}
   </div><div class="colophon">PRINTED AT NIGHT BY ZOI THE WITCH</div></div>`);
   el.querySelector('[data-more]').onclick = () => {
     const { sheet, close } = openSheet(`<div class="menu"><button data-del>Delete this issue <span>×</span></button></div>`);
     sheet.querySelector('[data-del]').onclick = () => { close(); confirmSheet(`Delete ${dayLabel(iss)} and its ${sps.length} spells?`, 'Delete', async () => {
       // spells that also belong to another day move there instead of being lost
       const gone = [], kept = [];
-      for (const sp of sps) {
+      for (const sp of S.all.filter(x => inIssue(x, id))) {
         const rest = [sp.issueId, ...(sp.alsoIn || [])].filter(x => x !== id);
         if (!rest.length) { gone.push(sp.id); continue; }
         sp.issueId = rest[0]; sp.alsoIn = rest.slice(1); kept.push(sp);
@@ -683,7 +710,6 @@ function viewFlip(params) {
     <div class="hint">SWIPE FOR THE NEXT · TAP TO HEAR IT</div>
   </div>`);
   const deckEl = el.querySelector('[data-deck]');
-  const setKnown = on => { const b = el.querySelector('[data-known]'); b.classList.toggle('on', on); b.textContent = on ? 'Known' : 'Know it'; };
   const cur = () => deck[idx];
   function paint(dir = 0) {
     const sp = cur();
@@ -694,7 +720,6 @@ function viewFlip(params) {
     if (dir) requestAnimationFrame(() => requestAnimationFrame(() => { node.style.opacity = '1'; node.style.transform = base; }));
     el.querySelector('[data-count]').textContent = mode === 'issue' ? `${dayLabel(issueOf(sp)).toUpperCase()} · ${pad2(idx + 1)} / ${pad2(deck.length)}` : mode === 'kind' ? `${KIND[kindF].name.toUpperCase()} · ${pad2(idx + 1)}` : `ENGLISH · ${pad2(idx + 1)}`;
     el.querySelector('[data-star]').classList.toggle('on', !!sp.star);
-    setKnown(!!sp.known);
     const ex = node.querySelector('[data-expl]'); if (ex) ex.onclick = e => { e.stopPropagation(); ex.classList.toggle('open'); };
     markSeen(sp);
   }
@@ -733,14 +758,22 @@ function viewFlip(params) {
     if (s.star) { const t = h('<span class="tapes"><i></i><i></i></span>'); c.prepend(t); t.querySelectorAll('i').forEach((i, k) => i.animate([{ opacity: 0, translate: `0 -30px` }, { opacity: .82, translate: '0 0' }], { duration: 340, delay: k * 90, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' })); }
     else c.querySelectorAll('.tapes').forEach(t => t.remove());
   };
-  el.querySelector('[data-known]').onclick = async () => {
-    const s = cur(); s.known = !s.known; s.updatedAt = Date.now(); await db.put('spells', s);
-    setKnown(s.known);
-    const c = deckEl.firstElementChild;
-    if (s.known && c) {
-      const base = c.style.transform;
-      c.animate([{ transform: base }, { transform: `${base} scale(.42) rotate(-10deg)`, offset: .35 }, { transform: 'translate(70vw,-80vh) scale(.08) rotate(32deg)', opacity: 0 }], { duration: 760, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' }).onfinish = () => go(1);
-    } else toast('Back in the pile');
+  let leaving = false;
+  el.querySelector('[data-known]').onclick = async () => {     // known by heart: it leaves the pile for good
+    if (leaving) return; leaving = true;
+    const s = cur(), at = idx, c = deckEl.firstElementChild;
+    await setHeart(s, true);
+    toast('Known by heart', 'Undo', async () => { await setHeart(S.all.find(x => x.id === s.id) || s, false); if (!el.isConnected) return render(); deck.splice(Math.min(at, deck.length), 0, S.spells.find(x => x.id === s.id)); idx = Math.min(at, deck.length - 1); paint(); });
+    const next = () => {
+      leaving = false; if (!el.isConnected) return;
+      const before = deck.slice(0, idx).filter(x => x.id !== s.id).length; deck = deck.filter(x => x.id !== s.id); idx = before;
+      if (idx >= deck.length && mode !== 'issue') deck.push(...draw(20, new Set(deck.slice(-15).map(x => x.id)), kindF));
+      if (!deck.length) { location.hash = '#/english'; return; }
+      idx = Math.min(idx, deck.length - 1); paint(1);
+    };
+    if (!c) return next();
+    const base = c.style.transform;
+    c.animate([{ transform: base }, { transform: `${base} scale(.42) rotate(-10deg)`, offset: .35 }, { transform: 'translate(70vw,-80vh) scale(.08) rotate(32deg)', opacity: 0 }], { duration: 760, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' }).onfinish = next;
   };
   el.querySelector('[data-edit]').onclick = () => editSheet(cur(), deleted => {
     if (deleted) { deck.splice(idx, 1); if (!deck.length) { location.hash = '#/'; return; } idx = Math.min(idx, deck.length - 1); }
@@ -828,6 +861,7 @@ function render() {
   if (!parts.length) v = viewHome();
   else if (parts[0] === 'english') v = viewEnglish();
   else if (parts[0] === 'issue') v = viewIssue(parts[1]);
+  else if (parts[0] === 'heart') v = viewHeart();
   else if (parts[0] === 'flip') v = viewFlip(params);
   else if (parts[0] === 'hexwork') v = parts[1] ? viewLesson(parts[1]) : viewHexwork();
   else if (parts[0] === 'coven') v = parts[1] ? viewMuse(parts[1]) : viewCoven();
