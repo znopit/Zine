@@ -3,8 +3,8 @@ import { parseSummary } from './parse.js';
 import { LAYERS } from './layers.js';
 import { readLesson, runnable } from './lesson.js';
 
-export const VERSION = 'v5.2';
-const ART_V = '43';   // bump together with the ?a= in app.css whenever the art changes
+export const VERSION = 'v5.3';
+const ART_V = '44';   // bump together with the ?a= in app.css whenever the art changes
 export const BUILT = '2026-12-29';
 
 const KIND = {
@@ -366,7 +366,7 @@ async function saveIssue(meta, parsed) {
     const prev = keep.get(p.type + '|' + p.front.toLowerCase());
     spells.push({ ...p, id: prev ? prev.id : db.uid('s'), issueId: meta.id, order: i, createdAt: prev ? prev.createdAt : now, updatedAt: now, seen: prev ? prev.seen : 0, lastSeen: prev ? prev.lastSeen : 0, star: prev ? prev.star : false, known: prev ? prev.known : false, done: prev ? !!prev.done : false, alsoIn: prev ? prev.alsoIn || [] : [] });
   });
-  lastMerged = twins.size;
+  lastMerged = twins.size; run = null;
   const iss = { ...meta, kind: 'english', createdAt: (S.issues.find(i => i.id === meta.id) || {}).createdAt || now, updatedAt: now };
   await db.delMany('spells', old.map(s => s.id).filter(id => !spells.some(s => s.id === id)));
   await db.put('issues', iss);
@@ -486,17 +486,34 @@ function rollItem(sp) {
   if (k === 'curse') { const ls = sp.front.split('\n').filter(Boolean); sub = ls.slice(1).map(esc).join(' · '); if (sp.said) sub += (sub ? '<br>' : '') + `<s>${esc(sp.said)}</s>`; }
   return `<a class="ri ${k}${sp.star ? ' starred' : ''}" href="#/flip?all=1&from=${sp.id}"><span class="rh"><span>${KIND[k].name.toUpperCase()} · ${esc(dayLabel(iss)).toUpperCase()}</span><i></i></span><span class="rb${big.length > 40 ? ' long' : ''}">${big}</span>${sub ? `<span class="rs">${sub}</span>` : ''}</a>`;
 }
+// The roll keeps its place: coming back from a card, everything is where it was, and only the spells looked at in
+// the meantime are swapped for new ones. A fresh roll is printed when the app is opened again or a new issue comes in.
+let run = null;   // { ids, y, left }
+const keepPlace = () => { if (run) { run.y = scrollY; run.left = Date.now(); } };
 function pressRun(el) {
   const roll = el.querySelector('[data-roll]'), more = el.querySelector('[data-more-roll]');
   if (!S.spells.length) { roll.innerHTML = '<div class="ri"><span class="rb">Nothing on the roll yet.</span><span class="rs">Tap Zoi at the press to print today’s notes.</span></div>'; return; }
-  const recent = [];
+  const back = run && run.y != null ? run : null, fresh = new Set();
+  const recent = back ? back.ids : [];
+  if (back) {
+    const by = new Map(S.spells.map(s => [s.id, s])), taken = new Set(recent);
+    recent.forEach((id, i) => {
+      const sp = by.get(id); if (sp && !(sp.lastSeen > back.left)) return;
+      const nu = draw(1, taken.size < S.spells.length ? taken : new Set([id]))[0]; if (!nu) return;
+      recent[i] = nu.id; taken.add(nu.id); fresh.add(i);
+    });
+    roll.innerHTML = recent.filter(id => by.has(id)).map(id => rollItem(by.get(id))).join('');
+    [...roll.children].forEach((n, i) => fresh.has(i) && n.classList.add('fresh'));
+  }
+  run = { ids: recent, y: back ? back.y : null };
+  roll.addEventListener('click', e => { if (e.target.closest('.ri')) keepPlace(); });
   const add = () => {
     if (roll.children.length > 240) return;
     const batch = draw(Math.min(8, S.spells.length), new Set(recent.slice(-Math.min(15, S.spells.length - 1))));
     batch.forEach(s => recent.push(s.id));
     roll.insertAdjacentHTML('beforeend', batch.map(rollItem).join(''));
   };
-  add(); add();
+  if (!back) { add(); add(); }
   let busy = false;
   const check = () => { if (busy || !more.isConnected) return; busy = true; requestAnimationFrame(() => { let n = 0; while (more.getBoundingClientRect().top < innerHeight * 2.5 && n++ < 4 && roll.children.length <= 240) add(); busy = false; }); };
   window.addEventListener('scroll', check, { passive: true });
@@ -876,7 +893,11 @@ let renderToken = 0;
 function swap(v, parts) {
   $app.innerHTML = ''; $app.appendChild(v);
   v.querySelectorAll('[data-menu]').forEach(b => b.onclick = e => { e.preventDefault(); menuSheet(); });
-  if (parts[0] !== 'flip') window.scrollTo(0, 0);
+  if (parts[0] !== 'flip') {
+    const y = v.classList.contains('home') && run ? run.y : null;   // back from a card on the roll: same spot
+    window.scrollTo(0, y || 0);
+    if (run) { run.y = null; if (!v.classList.contains('home')) run = null; }
+  }
   if (parts[0] !== 'flip' && v.classList.contains('home')) requestAnimationFrame(() => stageHome(v));
 }
 // keep every picture decoded in memory for the whole visit
@@ -884,12 +905,13 @@ const ART_NAMES = ['home', ...Object.keys(LAYERS), 'cov-top', 'eng-top', 'hex-to
 let ART = [];
 function warmArt() { ART = ART_NAMES.map(n => { const i = new Image(); i.src = IMG(n); return i; }); return Promise.all(ART.map(i => i.decode().catch(() => {}))); }
 document.addEventListener('keydown', e => flipState && flipState.key(e));
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 window.addEventListener('hashchange', render);
 
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); return; }
-  if (hiddenAt && Date.now() - hiddenAt > 10 * 60e3 && !(location.hash.slice(1) || '/').startsWith('/flip')) { pickToday(true); if ((location.hash || '#/') === '#/') render(); }
+  if (hiddenAt && Date.now() - hiddenAt > 10 * 60e3 && !(location.hash.slice(1) || '/').startsWith('/flip')) { run = null; pickToday(true); if ((location.hash || '#/') === '#/') render(); }
   checkUpdate();
   modeTick();
 });
