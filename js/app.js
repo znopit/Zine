@@ -1,10 +1,10 @@
 import * as db from './db.js';
 import { parseSummary } from './parse.js';
 import { LAYERS } from './layers.js';
-import { readLesson, runnable } from './lesson.js';
+import { readLesson, readLessons, runnable } from './lesson.js';
 
-export const VERSION = 'v5.3';
-const ART_V = '44';   // bump together with the ?a= in app.css whenever the art changes
+export const VERSION = 'v5.4';
+const ART_V = '45';   // bump together with the ?a= in app.css whenever the art changes
 export const BUILT = '2026-12-29';
 
 const KIND = {
@@ -201,8 +201,8 @@ function pasteSheet() {
   const ta = wrap.querySelector('textarea');
   setTimeout(() => ta.focus(), 300);
   wrap.querySelector('[data-read]').onclick = () => {
-    const lesson = readLesson(ta.value);
-    if (lesson) return lessonFound(lesson, wrap, close);
+    const found = readLessons(ta.value);
+    if (found.length) return lessonFound(found, wrap, close);
     const cards = readMuse(ta.value);
     if (cards.length) return museFound(cards, wrap, close);
     const r = parseSummary(ta.value);
@@ -802,55 +802,146 @@ function viewFlip(params) {
   return el;
 }
 
-/* ---------- Hexwork: Eon's interactive lessons ---------- */
-function lessonFound(l, wrap, close) {
-  const out = wrap.querySelector('.out');
-  const cur = S.lessons.find(x => x.title === l.title);
-  out.innerHTML = `<p class="muted" style="font-size:13px;margin-top:14px">A lesson for Hexwork</p>
-    <div class="prev"><div class="it"><span class="k">LESSON</span><span>${esc(l.title)}</span></div>${l.points.map(p => `<div class="it"><span class="k"></span><span>${esc(p.t)}</span></div>`).join('')}</div>
-    ${l.cut ? '<p style="font-size:13px;color:var(--O);font-weight:700">The end of the page is missing. Copy the whole code again if the lesson doesn’t work.</p>' : ''}
-    <div class="acts"><button class="btn wide" data-save><span>${cur ? 'Replace the old one' : 'Let it out'}</span><span>→</span></button></div>`;
+/* ---------- Hexwork: Eon's interactive lessons, kept by topic ---------- */
+// Every topic is a LAB with a print of its own (LABS). A topic without one yet gets its name in big type.
+const LABS = [
+  { id: 'photography', is: /photo/i, name: 'PHOTOGRAPHY LAB', alt: 'The moon sits for its passport photo and shuts its eye at every flash; the photographer is hidden under the cloth' },
+  { id: 'collage', is: /collage/i, name: 'COLLAGE LAB', alt: 'A cat has cut itself out of a sheet of gingham paper and is trying on other parts' },
+  { id: 'melanie', is: /melanie|martinez/i, name: 'MELANIE LAB', alt: 'A doll’s house with bows cries out of its windows; a black cat goes to work by teacup' }];
+const labOf = name => LABS.find(x => x.is.test(name || ''));
+const labName = name => { const n = (name || '').trim().replace(/\s+/g, ' '); if (!n) return ''; const L = labOf(n); return L ? L.name : n.toUpperCase().replace(/\s*LAB$/, '') + ' LAB'; };
+const slug = name => encodeURIComponent(labName(name).replace(/ LAB$/, '').toLowerCase().replace(/\s+/g, '-'));
+const same = (a, b) => labName(a) === labName(b);
+const inOrder = (a, b) => (a.no || 999) - (b.no || 999) || a.createdAt - b.createdAt;
+function topics() {
+  const by = new Map();
+  for (const l of S.lessons) { const n = labName(l.topic); if (!n) continue; if (!by.has(n)) by.set(n, { name: n, id: slug(n), lab: labOf(n), list: [] }); by.get(n).list.push(l); }
+  return [...by.values()].map(t => { t.list.sort(inOrder); t.at = Math.max(...t.list.map(l => Math.max(l.opened || 0, l.createdAt || 0))); t.next = t.list.find(l => !l.opened); return t; }).sort((a, b) => b.at - a.at);
+}
+const loose = () => S.lessons.filter(l => !l.topic).sort(inOrder);
+async function putIn(list, name) {
+  for (const l of list) { l.topic = labName(name); l.updatedAt = Date.now(); }
+  await db.putMany('lessons', list); await load();
+}
+// the print of a topic; without a drawing, its name fills the sheet
+const banner = t => t.lab ? `<img class="lab" src="${IMG('lab-' + t.lab.id)}" alt="${esc(t.name)}. ${esc(t.lab.alt)}">`
+  : `<span class="lab plain">${t.name.split(' ').map((w, i, a) => `<b${i < a.length - 1 ? ' class="ib"' : ''} style="font-size:${U(Math.min(104, Math.floor(530 / w.length)))}">${esc(w)}</b>`).join('')}</span>`;
+// choose a topic: tap one that exists, or write a new one
+function topicPicker(pre) {
+  const ts = topics();
+  const box = h(`<div class="pick"><label>Topic</label>${ts.length ? `<div class="chips">${ts.map(t => `<button class="chip" data-t="${esc(t.name)}">${esc(t.name)}</button>`).join('')}</div>` : ''}<input type="text" placeholder="${ts.length ? 'or a new topic' : 'PHOTOGRAPHY LAB'}" maxlength="28"></div>`);
+  const inp = box.querySelector('input'); const paint = () => box.querySelectorAll('.chip').forEach(b => b.classList.toggle('on', same(b.dataset.t, inp.value)));
+  box.querySelectorAll('.chip').forEach(b => b.onclick = () => { inp.value = same(inp.value, b.dataset.t) ? '' : b.dataset.t; paint(); });
+  inp.oninput = paint; inp.value = pre || ''; paint();
+  return { box, value: () => inp.value.trim() };
+}
+function pickTopicSheet(list, pre, done) {
+  const p = topicPicker(pre);
+  const wrap = h(`<div><h3>${list.length > 1 ? `Sort ${list.length} lessons` : 'Sort this lesson'}</h3><div class="acts"><button class="btn wide" data-s><span>Put it there</span><span>→</span></button></div></div>`);
+  wrap.insertBefore(p.box, wrap.lastElementChild);
+  const { close } = openSheet(wrap);
+  wrap.querySelector('[data-s]').onclick = async () => { const n = p.value(); if (!n) return p.box.querySelector('input').focus(); await putIn(list, n); close(); done(n); };
+}
+function lessonFound(found, wrap, close) {
+  const out = wrap.querySelector('.out'), many = found.length > 1;
+  const cur = l => S.lessons.find(x => x.title === l.title), old = found.filter(cur).length;
+  out.innerHTML = `<p class="muted" style="font-size:13px;margin-top:14px">${many ? `${found.length} lessons` : 'A lesson'} for Hexwork</p>
+    <div class="prev">${found.map(l => `<div class="it"><span class="k">${l.no ? 'LESSON ' + pad2(l.no) : 'LESSON'}</span><span>${esc(l.title)}</span></div>`).join('')}</div>
+    ${found.some(l => l.cut) ? '<p style="font-size:13px;color:var(--O);font-weight:700">The end of the page is missing. Copy the whole code again if the lesson doesn’t work.</p>' : ''}
+    <div class="acts"><button class="btn wide" data-save><span>${old === found.length ? (many ? 'Replace the old ones' : 'Replace the old one') : 'Let it out'}</span><span>→</span></button></div>`;
+  const known = cur(found[0]); const named = found.find(l => l.topic);
+  const p = topicPicker((named && (!known || !known.topic || topics().some(t => same(t.name, named.topic))) && named.topic) || (known && known.topic) || (topics()[0] || {}).name || '');
+  out.insertBefore(p.box, out.lastElementChild);
   out.querySelector('[data-save]').onclick = async () => {
-    const now = Date.now();
-    const rec = { id: cur ? cur.id : db.uid('h'), no: l.no || (cur && cur.no) || S.lessons.reduce((n, x) => Math.max(n, x.no || 0), 0) + 1, date: l.date || (cur && cur.date) || localDate(), title: l.title, theme: l.theme, points: l.points, cover: l.cover, html: l.html, css: '', createdAt: cur ? cur.createdAt : now, updatedAt: now };
-    await db.put('lessons', rec); await load(); close();
-    if (location.hash === '#/hexwork') render(); else location.hash = '#/hexwork';
-    toast('Eon brought it in');
+    const now = Date.now(), topic = p.value(), had = topics().find(t => same(t.name, topic));
+    let top = had ? had.list.reduce((n, x) => Math.max(n, x.no || 0), 0) : 0;
+    await db.putMany('lessons', found.map((l, i) => { const c = S.lessons.find(x => x.title === l.title && (!x.topic || !topic || same(x.topic, topic))); const no = l.no || (c && c.no) || ++top;
+      return { id: c ? c.id : db.uid('h'), no, date: l.date || (c && c.date) || localDate(), title: l.title, theme: l.theme, topic: labName(topic), points: l.points, cover: l.cover, html: l.html, css: '', opened: c ? c.opened || 0 : 0, createdAt: c ? c.createdAt : now + i, updatedAt: now }; }));
+    await load(); close();
+    const to = topic ? '#/hexwork/t/' + slug(topic) : '#/hexwork/loose';
+    if (location.hash === to) render(); else location.hash = to;
+    toast(many ? `${found.length} lessons brought in` : 'Eon brought it in');
   };
 }
-// the three points are the figures that climbed off the homework
 const imp = k => `<img class="imp" src="${IMG('imp' + (k % 3 + 1))}" alt="">`;
+const coverImg = l => l.cover ? `<img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(l.cover)}" alt="">` : '';
 function viewHexwork() {
-  const n = S.lessons.length;
+  const ts = topics(), lo = loose(), n = S.lessons.length;
   const el = h(`<div class="view"><div class="print">
     <img class="art" src="${IMG('hex-top')}" alt="Eon holds up a long sheet of homework; the shapes printed on it have opened their eyes and are walking off the paper, while Juno watches from behind the desk">
     <div class="ov">
-      ${tx(24, 162, 7.6, 'k', n ? `${plural(n, 'lesson').toUpperCase()} · BROUGHT IN BY EON` : 'EON IS ON HIS WAY', { ls: 1.3 })}
+      ${tx(24, 162, 7.6, 'k', n ? `${ts.length ? plural(ts.length, 'topic').toUpperCase() + ' · ' : ''}${plural(n, 'lesson').toUpperCase()}` : 'EON IS ON HIS WAY', { ls: 1.3 })}
       ${hot(14, 18, 92, 36, 'href="#/" aria-label="Back to Zine"')}
       ${hot(338, 10, 56, 62, 'href="javascript:void 0" data-menu aria-label="Menu"')}
       ${hot(304, 112, 90, 100, 'href="javascript:void 0" data-paste aria-label="Bring in a new lesson"')}
     </div></div>
     <div class="blue">
-      ${S.lessons.map(l => `<a class="hexcard" href="#/hexwork/${l.id}">
-        <span class="hh"><span>LESSON ${pad2(l.no || 0)}${l.theme ? ' · ' + esc(l.theme.toUpperCase()) : ''}</span><span>${esc(fmtShort(l.date).toUpperCase())}</span></span>
-        ${l.cover ? `<span class="hc"><img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(l.cover)}" alt=""></span>` : ''}
-        <span class="ht">${esc(l.title)}</span>
-        ${l.points.map((p, k) => `<span class="hp">${imp(k)}<span><b>${esc(p.t)}</b>${p.d ? `<i>${esc(p.d)}</i>` : ''}</span></span>`).join('')}
-        <span class="hgo"><span>PLAY IT AGAIN</span><span>→</span></span></a>`).join('')}
-      <button class="ticket next" data-paste style="width:100%">PASTE A LESSON FROM EON</button>
+      ${ts.map(t => `<a class="topic" href="#/hexwork/t/${t.id}">${banner(t)}<span class="tx"><span>${t.next ? `NEXT ${pad2(t.next.no || 0)}` : 'ALL OPENED'}</span><b>${t.next ? esc(t.next.title) : ''}</b><span>${plural(t.list.length, 'lesson').toUpperCase()} →</span></span></a>`).join('')}
+      ${lo.length ? `<a class="ticket" href="#/hexwork/loose"><span class="d ib">Loose sheets</span><span class="r ib"><b>${lo.length} →</b></span></a>` : ''}
+      <button class="ticket next" data-paste style="width:100%">PASTE LESSONS FROM EON</button>
     </div>
     <div class="colophon">SET BY EON · ZINE ${VERSION}</div>
   </div>`);
   el.querySelectorAll('[data-paste]').forEach(b => b.onclick = e => { e.preventDefault(); pasteSheet(); });
   return el;
 }
+// one topic: its print on top, then every lesson from first to last with its cover
+function viewTopic(id) {
+  const t = topics().find(x => x.id === encodeURIComponent(decodeURIComponent(id || '')));
+  if (!t) { location.hash = '#/hexwork'; return h('<div></div>'); }
+  const back = lastLesson; lastLesson = null;
+  const el = h(`<div class="view"><div style="height:calc(100cqw / 40)"></div><div class="blue">
+    <div class="topk"><a href="#/hexwork">← Hexwork</a><button data-more aria-label="More" style="letter-spacing:.1em">•••</button></div>
+    <div class="topic one">${banner(t)}</div>
+    ${t.list.map(l => `<a class="hexcard" data-l="${l.id}" href="#/hexwork/${l.id}">
+      <span class="hh"><span>LESSON ${pad2(l.no || 0)}</span><span>${l.opened ? 'OPENED' : l === t.next ? 'NEXT' : ''}</span></span>
+      ${l.cover ? `<span class="hc">${coverImg(l)}</span>` : ''}
+      <span class="ht">${esc(l.title)}</span>
+      ${l.points.map((p, k) => `<span class="hp">${imp(k)}<span><b>${esc(p.t)}</b>${p.d ? `<i>${esc(p.d)}</i>` : ''}</span></span>`).join('')}
+      <span class="hgo"><span>${l.opened ? 'PLAY IT AGAIN' : 'OPEN THE LESSON'}</span><span>→</span></span></a>`).join('')}
+    <button class="ticket next" data-paste style="width:100%">PASTE THE NEXT LESSON</button>
+  </div><div class="colophon">SET BY EON</div></div>`);
+  // coming back from a lesson: carry on where it was
+  const at = back && el.querySelector(`[data-l="${back}"]`);
+  if (at) setTimeout(() => at.scrollIntoView({ block: 'center' }), 0);
+  el.querySelectorAll('[data-paste]').forEach(b => b.onclick = () => pasteSheet());
+  el.querySelector('[data-more]').onclick = () => {
+    const { sheet, close } = openSheet(`<h3>${esc(t.name)}</h3><label>Name</label><input type="text" maxlength="28" value="${esc(t.name)}"><div class="acts"><button class="btn" data-s>Save</button><button class="chip" data-del>Delete topic</button></div>`);
+    sheet.querySelector('[data-s]').onclick = async () => { const n = sheet.querySelector('input').value.trim(); if (!n) return; await putIn(t.list, n); close(); if (slug(n) === t.id) render(); else location.replace('#/hexwork/t/' + slug(n)); };
+    sheet.querySelector('[data-del]').onclick = () => { close(); confirmSheet(`Delete “${t.name}” and its ${plural(t.list.length, 'lesson')}?`, 'Delete', async () => { await db.delMany('lessons', t.list.map(l => l.id)); await load(); location.hash = '#/hexwork'; }); };
+  };
+  return el;
+}
+let lastLesson = null;
+// lessons without a topic yet: tick the ones that belong together, then name it
+function viewLoose() {
+  const list = loose(); if (!list.length) { location.hash = '#/hexwork'; return h('<div></div>'); }
+  const sel = new Set();
+  const el = h(`<div class="view"><div style="height:calc(100cqw / 40)"></div><div class="blue" style="padding-bottom:${U(90)}">
+    <div class="topk"><a href="#/hexwork">← Hexwork</a><button data-all>Select all</button></div>
+    <div style="margin:${U(18)} 0 ${U(12)}">${kb('Loose', 'bigk', `font-size:${U(70)}`)}<br>${kb('sheets', 'bigk', `font-size:${U(70)}`)}</div>
+    <div class="kick" style="margin-bottom:${U(18)}">Tap the ones that belong together</div>
+    ${list.map(l => `<button class="loose" data-id="${l.id}"><span class="lc">${coverImg(l)}</span><span class="lt ib">${esc(l.title)}</span><span class="tick" aria-hidden="true"></span></button>`).join('')}
+    </div><div class="sortbar" hidden><button class="btn wide" data-sort><span></span><span>→</span></button></div></div>`);
+  const bar = el.querySelector('.sortbar');
+  const paint = () => { el.querySelectorAll('.loose').forEach(b => { b.classList.toggle('on', sel.has(b.dataset.id)); }); bar.hidden = !sel.size; bar.querySelector('span').textContent = `Sort ${plural(sel.size, 'lesson')}`; };
+  el.querySelectorAll('.loose').forEach(b => b.onclick = () => { const id = b.dataset.id; if (sel.has(id)) sel.delete(id); else sel.add(id); paint(); });
+  el.querySelector('[data-all]').onclick = () => { if (sel.size === list.length) sel.clear(); else list.forEach(l => sel.add(l.id)); paint(); };
+  bar.querySelector('[data-sort]').onclick = () => pickTopicSheet(list.filter(l => sel.has(l.id)), '', n => { toast(`Sorted into ${labName(n)}`); if (loose().length) render(); else location.hash = '#/hexwork'; });
+  return el;
+}
 function viewLesson(id) {
   const l = S.lessons.find(x => x.id === id);
   if (!l) { location.hash = '#/hexwork'; return h('<div></div>'); }
-  const el = h(`<div class="reader"><div class="bar"><a href="#/hexwork">← Hexwork</a><button data-more aria-label="More">•••</button></div></div>`);
+  const t = l.topic && topics().find(x => same(x.name, l.topic)), at = t ? t.list.indexOf(l) : -1, prev = t && t.list[at - 1], next = t && t.list[at + 1];
+  const home = t ? '#/hexwork/t/' + t.id : '#/hexwork/loose';
+  l.opened = Date.now();
+  db.put('lessons', l); lastLesson = l.id;
+  const el = h(`<div class="reader"><div class="bar"><a href="${home}">← ${esc(t ? t.name : 'Loose sheets')}</a><button data-more aria-label="More">•••</button></div>
+    ${prev || next ? `<div class="turn">${prev ? `<a href="#/hexwork/${prev.id}" class="pv">← ${pad2(prev.no || 0)}</a>` : ''}${next ? `<a href="#/hexwork/${next.id}" class="nx"><b>${pad2(next.no || 0)}</b><span>${esc(next.title)}</span><i>→</i></a>` : '<span class="nx end">That was the last one so far.</span>'}</div>` : ''}</div>`);
   const fr = document.createElement('iframe');
   fr.setAttribute('sandbox', 'allow-scripts'); fr.title = l.title; fr.srcdoc = runnable(l);
-  el.appendChild(fr);
+  el.insertBefore(fr, el.children[1] || null);
   const keep = async e => {
     if (!fr.isConnected) return window.removeEventListener('message', keep);
     const c = e.source === fr.contentWindow && e.data && e.data.hexcss;
@@ -860,11 +951,18 @@ function viewLesson(id) {
   };
   setTimeout(() => window.addEventListener('message', keep), 0);
   el.querySelector('[data-more]').onclick = () => {
-    const { sheet, close } = openSheet(`<div class="menu"><button data-again>Start it over <span>↺</span></button><button data-del>Delete this lesson <span>×</span></button></div>`);
+    const { sheet, close } = openSheet(`<div class="menu"><button data-again>Start it over <span>↺</span></button><button data-move>Move to another topic <span>→</span></button><button data-del>Delete this lesson <span>×</span></button></div>`);
     sheet.querySelector('[data-again]').onclick = () => { close(); fr.srcdoc = runnable(l); };
-    sheet.querySelector('[data-del]').onclick = () => { close(); confirmSheet(`Delete “${l.title}”?`, 'Delete', async () => { await db.del('lessons', l.id); await load(); location.hash = '#/hexwork'; }); };
+    sheet.querySelector('[data-move]').onclick = () => { close(); setTimeout(() => pickTopicSheet([l], l.topic, n => { toast(`Sorted into ${labName(n)}`); location.hash = '#/hexwork/t/' + slug(n); }), 300); };
+    sheet.querySelector('[data-del]').onclick = () => { close(); confirmSheet(`Delete “${l.title}”?`, 'Delete', async () => { await db.del('lessons', l.id); await load(); location.hash = home; }); };
   };
   return el;
+}
+// lessons saved before topics existed: use the series name printed on the page, if there is one
+async function sortOldLessons() {
+  const todo = S.lessons.filter(l => l.topic === undefined); if (!todo.length) return;
+  for (const l of todo) { const r = readLesson(l.html); const n = (r && r.topic) || ''; if (n) await putIn([l], n); else { l.topic = ''; await db.put('lessons', l); } }
+  await load();
 }
 
 /* ---------- router ---------- */
@@ -880,7 +978,7 @@ function render() {
   else if (parts[0] === 'issue') v = viewIssue(parts[1]);
   else if (parts[0] === 'heart') v = viewHeart();
   else if (parts[0] === 'flip') v = viewFlip(params);
-  else if (parts[0] === 'hexwork') v = parts[1] ? viewLesson(parts[1]) : viewHexwork();
+  else if (parts[0] === 'hexwork') v = parts[1] === 't' ? viewTopic(parts[2]) : parts[1] === 'loose' ? viewLoose() : parts[1] ? viewLesson(parts[1]) : viewHexwork();
   else if (parts[0] === 'coven') v = parts[1] ? viewMuse(parts[1]) : viewCoven();
   else v = viewHome();
   const token = ++renderToken;
@@ -901,7 +999,7 @@ function swap(v, parts) {
   if (parts[0] !== 'flip' && v.classList.contains('home')) requestAnimationFrame(() => stageHome(v));
 }
 // keep every picture decoded in memory for the whole visit
-const ART_NAMES = ['home', ...Object.keys(LAYERS), 'cov-top', 'eng-top', 'hex-top', 'flip-bg', 'tile', 'zip-cape', 'shoe', 'mandrake2', 'imp1', 'imp2', 'imp3'];
+const ART_NAMES = ['home', ...Object.keys(LAYERS), 'cov-top', 'eng-top', 'hex-top', 'flip-bg', 'tile', 'zip-cape', 'shoe', 'mandrake2', 'imp1', 'imp2', 'imp3', ...LABS.map(l => 'lab-' + l.id)];
 let ART = [];
 function warmArt() { ART = ART_NAMES.map(n => { const i = new Image(); i.src = IMG(n); return i; }); return Promise.all(ART.map(i => i.decode().catch(() => {}))); }
 document.addEventListener('keydown', e => flipState && flipState.key(e));
@@ -915,7 +1013,7 @@ document.addEventListener('visibilitychange', () => {
   checkUpdate();
   modeTick();
 });
-function modeTick() { const before = `${witch}|${late}`; if (applyMode() !== before) { warmArt(); if (!/^#\/(flip|hexwork\/)/.test(location.hash)) render(); } }
+function modeTick() { const before = `${witch}|${late}`; if (applyMode() !== before) { warmArt(); if (!/^#\/(flip|hexwork\/h)/.test(location.hash)) render(); } }
 setInterval(modeTick, 60e3);
 
 /* ---------- service worker ---------- */
@@ -939,6 +1037,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {}
   await load();
   const merged = await mergeRepeats();
+  await sortOldLessons();
   pickToday(true); render();
   if (merged) setTimeout(() => toast(`${merged} repeated ${merged === 1 ? 'spell' : 'spells'} merged`), 900);
   setTimeout(warmArt, 1200);

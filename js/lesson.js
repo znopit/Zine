@@ -1,5 +1,10 @@
 // Hexwork: read a lesson Eon wrote as one HTML page. Works with the agreed format
 // (<script type="application/json" id="hexwork"> + <svg id="cover">) and, as a fallback, with any older lesson.
+// several lessons can be pasted at once, one page after another
+export function readLessons(text) {
+  const parts = (text || '').split(/(?=<!doctype html)/i);
+  return (parts.length > 2 ? parts : [text]).map(readLesson).filter(Boolean);
+}
 export function readLesson(text) {
   let t = (text || '').replace(/^\s*```[a-z]*\s*$/gim, '').trim();
   const a = t.search(/<!doctype html|<html[\s>]/i);
@@ -14,12 +19,15 @@ export function readLesson(text) {
   const clean = s => String(s || '').replace(/\s+/g, ' ').trim();
   const h1 = doc.querySelector('h1');
   const title = clean(m.title) || clean(h1 && h1.textContent) || clean(doc.title) || 'Untitled lesson';
+  const head = doc.title + ' ' + (doc.body ? doc.body.textContent.slice(0, 600) : '');
+  const guess = head.match(/ZOI\s+([^·|\n]{3,28}?)\s*[·|]\s*ISSUE/i);     // older lessons: "ZOI COLLAGE LAB · ISSUE 01"
+  const topic = clean(m.topic) || (guess ? clean(guess[1]).toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()) : '');
   const issue = (doc.title + ' ' + (doc.body ? doc.body.textContent.slice(0, 600) : '')).match(/ISSUE\s*0*(\d+)/i);
   let points = (Array.isArray(m.points) ? m.points : []).map(p => typeof p === 'string'
     ? { t: clean(p.split('|')[0]), d: clean(p.split('|').slice(1).join('|')) } : { t: clean(p.t), d: clean(p.d) });
   if (!points.length) points = [...doc.querySelectorAll('h3')].map(x => ({ t: clean(x.textContent).replace(/^0?\d+\s*[./、·]?\s*/, ''), d: clean((x.nextElementSibling && x.nextElementSibling.tagName === 'P') ? x.nextElementSibling.textContent : '') }));
   points = points.filter(p => p.t).slice(0, 3);
-  return { title, no: +m.no || (issue ? +issue[1] : null), date: /^\d{4}-\d\d-\d\d$/.test(m.date || '') ? m.date : '', theme: clean(m.theme), points, cover: coverOf(doc), html: t, cut };
+  return { title, no: +m.no || (issue ? +issue[1] : null), date: /^\d{4}-\d\d-\d\d$/.test(m.date || '') ? m.date : '', theme: clean(m.theme), topic, points, cover: coverOf(doc), html: t, cut };
 }
 // the cover: the marked picture, or the first real drawing on the page, cut out so that it stands alone
 function coverOf(doc) {

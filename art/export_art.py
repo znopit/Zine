@@ -1,3 +1,4 @@
+import math
 """Export the riso art for the app (dynamic text left out: the app prints it live)."""
 import os, json; os.environ['ZINE_LIVE'] = '1'; os.environ['ZINE_BASE'] = '1'
 import zine_page2 as Z, pages as PG, icons3 as IC3
@@ -33,6 +34,9 @@ cast('shoe', (8, 10, 104, 146), PG.horseshoe_(''))
 cast('mandrake2', (-50, -74, 100, 152), PG.mandrake_(''))
 cast('eon2', (-32, -52, 64, 88), PG.eon_(''))
 for k in range(3): cast(f'imp{k+1}', (-2, -3, 50, 54), PG.imp_(k))
+import labs as LB
+for n, f in LB.LABS.items(): jobs.append(('lab-' + n, f'<svg viewBox="0 0 380 350" width="380" height="350" style="display:block;background:{NEWP}">' + LB.full(f).replace(PAPER, NEWP) + '</svg>', 380, 350, None, True)); BIG['lab-' + n] = 3
+if os.environ.get('ONLY'): jobs = [j for j in jobs if j[0].startswith(os.environ['ONLY'])]
 with sync_playwright() as p:
     br = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--allow-file-access-from-files'])
     for name, s, w, h, crop, opaque in jobs:
@@ -43,8 +47,12 @@ with sync_playwright() as p:
         pg.screenshot(path=f'/home/claude/riso/x-{name}.png', omit_background=not opaque); pg.close()
         im = Image.open(f'/home/claude/riso/x-{name}.png')
         if crop: im = im.crop(tuple(int(v * BIG.get(name, SC)) for v in crop))
-        if name == 'tile': im = im.resize((800, 800), Image.LANCZOS)
-        im.save(OUT + name + '.webp', quality=78 if name in BIG else 82, method=6)
+        if name == 'tile':      # the page colour has to run on from the drawings without a seam: same mean and spread as their flood
+            import numpy as np
+            a = np.array(im.convert('RGB').resize((800, 800), Image.LANCZOS)).astype(float); m, d = a.mean((0, 1)), a.std((0, 1))
+            tm, td = (((228, 73, 65), (14, 34, 31)) if WITCH else ((91, 99, 190), (31, 33, 22)))
+            im = Image.fromarray(np.clip((a - m) * (np.array(td) / d) + tm, 0, 255).round().astype('uint8'))
+        im.save(OUT + name + '.webp', quality=60 if name.startswith('lab') else 78 if name in BIG else 82, method=6)
         print(name, im.size, os.path.getsize(OUT + name + '.webp') // 1024, 'KB')
     # the moving pieces of the home print, each cut out on transparent paper
     pos = {}
