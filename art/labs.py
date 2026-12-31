@@ -1,7 +1,8 @@
 """Hexwork topics, one print each. The title is made of the thing the lab works with: film, cut paper, toy blocks.
 PHOTOGRAPHY: the moon has come for its passport photo and shuts its eye at every flash.
 COLLAGE: a cat has cut itself out of the paper and is trying on other parts.
-MELANIE: the doll's house cries; everyone is used to it and takes the teacup to work."""
+MELANIE: the doll's house cries; everyone is used to it and takes the teacup to work.
+RISO: a white dachshund walks through the press to get its colours; the inks miss it, and its eye has gone ahead."""
 import zine_page2 as Z, pages as PG
 from zine_page2 import kn, kline, cl, dark, T, star
 from build import ink, PAPER
@@ -192,8 +193,61 @@ def melanie():
         g += block(33 + k * 51.6, y, r, l, c, fg, 1.02)
     return g
 
-LABS = dict(photography=photography, collage=collage, melanie=melanie)
+# ---------------------------------------------------------------- RISO
+def riso():
+    g = ink(I, A, ALL)
+    # the name, two passes that missed each other
+    def nm(dx, dy): return T(190 + dx, 97 + dy, 'RISO', 118, 900, 9, 'middle')
+    g += kn(nm(0, 0) + nm(9, 7)) + ink(I, O, nm(0, 0)) + ink(I, B, nm(9, 7))
+    # floor, and the sheet that comes out with the dog on it
+    g += ink(I, B, R(-10, 320, 400, 40))
+    g += kn(P('M206,316 L392,313 L392,334 L200,337 Z')) + ink(I, O, ''.join(C(x, y, 4.6, 3) + C(x - 5, y - 4.5, 1.5) + C(x, y - 6, 1.5) + C(x + 5, y - 4.500, 1.5) for x, y in ((236, 329), (344, 328), (368, 325))))
+    # three cans of ink: LAB
+    g += put(O, P('M6,166 L104,163 L104,170 L6,173 Z')) + cl(O, P('M20,172 L20,183 M90,170 L90,181'), 3)
+    for x, y, c, fg, l in ((8, 121, O, 'P', 'L'), (40, 120, Y, 'K', 'A'), (72, 119, B, 'P', 'B')):
+        can = P(f'M{x},{y} L{x},{y+42} C{x},{y+48} {x+30},{y+48} {x+30},{y+42} L{x+30},{y} Z')
+        g += put(c, can) + put('K' if c != B else Y, C(x + 15, y, 15, 5)) + (kn if fg == 'P' else dark)(T(x + 15, y + 34.5, l, 31, 900, 0, 'middle'))
+    # the dog, still white
+    rear = P('M36,238 C16,232 8,210 13,190 C17,185 24,188 23,196 C22,212 32,226 54,229 L150,229 L150,277 L84,277 L86,310 C94,310 97,315 97,321 L70,321 L66,282 L58,282 L58,310 C66,310 69,315 69,321 L42,321 L36,276 C28,264 28,248 36,238 Z')
+    g += kn(rear) + f'<g stroke-dasharray="3 5">{cl(B, P("M52,240 C64,232 80,238 78,252 C76,266 56,268 50,256 C47,249 48,244 52,240 Z M88,256 C98,248 110,254 107,264 C103,274 90,272 87,265 Z"), 1.8)}</g>'
+    # and out the other side, one ink at a time
+    f = 'translate(-22 0)'
+    front = P('M222,229 L268,229 C284,226 288,206 290,188 C290,158 308,142 332,144 C348,146 356,158 360,168 C374,170 384,176 383,186 C382,198 366,202 334,201 C332,228 332,252 324,276 L326,310 C334,310 337,315 337,321 L310,321 L304,280 L292,280 L294,310 C302,310 305,315 305,321 L278,321 L270,277 L222,277 Z')
+    spots = P('M236,234 C250,226 266,234 262,248 C258,262 236,262 232,250 C230,242 232,237 236,234 Z M300,214 C312,206 326,214 324,230 C322,246 302,248 298,234 C296,226 296,218 300,214 Z M276,256 C286,250 296,258 292,268 C288,276 274,274 272,266 Z') + \
+        P('M312,150 C296,152 288,176 288,198 C288,218 300,226 308,214 C316,202 324,178 324,164 C324,154 320,150 312,150 Z') + R(275, 296, 28, 13) + R(308, 296, 24, 13)
+    g += G(f, put(Y, front))
+    f2 = 'translate(-12 -9)'
+    g += G(f2, kn(spots)) + G(f, ink(I, Y, f'<clipPath id="fr">{front}</clipPath>' + f'<g clip-path="url(#fr)"><g transform="translate(10 -9)">{spots}</g></g>')) + G(f2, ink(I, O, spots))
+    eye = P('M327,172 q12.500,-14 26,0 q-12.500,12 -26,0 Z'); nose = C(379, 180, 8.5, 7)
+    g += G(f, kn(eye) + kn(C(375, 178, 8.5, 7)))    # the places kept for the blue pass, which left early
+    f3 = 'translate(-7 -25)'
+    g += G(f3, edge(eye, 5) + cl(B, P('M327,172 q12.500,-15 26,0 M331,164 l-4,-6 M340,160 l0,-7 M349,163 l4,-6'), 2.6) + dark(C(341, 171, 4.8)))
+    g += G('translate(-13 -14)', edge(nose, 3) + dark(nose))
+    # the machine it walks through
+    g += put('K', P('M126,324 h20 v8 h-20 Z M190,324 h20 v8 h-20 Z'))
+    box = P('M116,180 C116,174 120,172 126,172 L212,170 C218,170 222,173 222,180 L224,324 L114,325 Z')
+    g += put(O, box) + put('K', P('M108,164 L230,161 L231,175 L108,178 Z'))
+    g += dark(P('M114,222 L124,224 L124,281 L114,283 Z M214,224 L224,222 L224,283 L214,281 Z'))
+    win = 'M130,210 h80 v82 h-80 Z'
+    g += kn(P('M126,206 h88 v90 h-88 Z')) + dark(P(win)) + f'<clipPath id="port">{P(win)}</clipPath>'
+    belly = P('M171,244 L212,244 L212,277 L171,277 Z')
+    g += f'<g clip-path="url(#port)">{kn(R(128, 243, 84, 34))}{ink(I, Y, belly)}{put(O, C(196, 262, 10, 8))}'
+    g += f'{put(A, C(170, 219, 27))}{ink(I, B, C(170, 219, 27).replace("></ellipse>", " fill=\'url(#hB)\'></ellipse>"))}{kn(C(170, 219, 10))}{dark(C(170, 219, 4))}{put(Y, C(150, 288, 9) + C(190, 288, 9))}</g>'
+    # crank, turned by nobody
+    g += kline(P('M223,196 L240,196 L240,184'), 4) + put(Y, R(234, 172, 12, 15, 'rx="4"'))
+    g += put(Y, C(134, 193, 5.5)) + put(A, C(150, 193, 5.5)) + kn(C(166, 192, 5.5)) + kn(R(182, 184, 30, 16, 'rx="2"')) + cl(B, P('M187,196 L193,189 L199,194 L206,187'), 2)
+    g += kline(P('M128,302 h82 M128,309 h82'), 2)
+    # Zip looks after it from up there
+    zc = P('M46,112 C24,118 0,126 -22,150 C-4,150 10,162 36,158 L116,158 C142,162 158,150 176,150 C154,126 128,118 106,112 Z')
+    g += G('translate(132 95) scale(.44)', edge(zc, 9)) + G('translate(132 95) scale(.44)', PG.zip_('translate(0 0)').replace(A, B))
+    # register marks, for whoever still believes in them
+    for x, y in ((364, 116), (268, 120)):
+        g += kline(f'<circle cx="{x}" cy="{y}" r="6"></circle>' + P(f'M{x-11},{y} h22 M{x},{y-11} v22'), 1.5)
+    return g
+
+LABS = dict(photography=photography, collage=collage, melanie=melanie, riso=riso)
 def full(f): return PG.DEFS + pats() + f'<g clip-path="url(#lab)">{f()}</g>'
 if __name__ == '__main__':
-    PG.W = 380
-    PG.render('labs', PG.DEFS + pats() + ''.join(f'<g transform="translate(0 {k*H})"><g clip-path="url(#lab)">{f()}</g></g>' for k, f in enumerate(LABS.values())), H * 3)
+    import sys
+    PG.W = 380; which = sys.argv[1:] or list(LABS)
+    PG.render('labs' if len(which) > 1 else 'lab-' + which[0], PG.DEFS + pats() + ''.join(f'<g transform="translate(0 {k*H})"><g clip-path="url(#lab)">{LABS[f]()}</g></g>' for k, f in enumerate(which)), H * len(which))

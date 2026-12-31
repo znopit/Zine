@@ -3,9 +3,9 @@ import { parseSummary } from './parse.js';
 import { LAYERS } from './layers.js';
 import { readLesson, readLessons, runnable } from './lesson.js';
 
-export const VERSION = 'v5.4';
-const ART_V = '45';   // bump together with the ?a= in app.css whenever the art changes
-export const BUILT = '2026-12-29';
+export const VERSION = 'v5.5';
+const ART_V = '46';   // bump together with the ?a= in app.css whenever the art changes
+export const BUILT = '2027-01-01';
 
 const KIND = {
   trans: { name: 'Transfiguration', emb: 'zip-cape' },
@@ -807,7 +807,8 @@ function viewFlip(params) {
 const LABS = [
   { id: 'photography', is: /photo/i, name: 'PHOTOGRAPHY LAB', alt: 'The moon sits for its passport photo and shuts its eye at every flash; the photographer is hidden under the cloth' },
   { id: 'collage', is: /collage/i, name: 'COLLAGE LAB', alt: 'A cat has cut itself out of a sheet of gingham paper and is trying on other parts' },
-  { id: 'melanie', is: /melanie|martinez/i, name: 'MELANIE LAB', alt: 'A doll’s house with bows cries out of its windows; a black cat goes to work by teacup' }];
+  { id: 'melanie', is: /melanie|martinez/i, name: 'MELANIE LAB', alt: 'A doll’s house with bows cries out of its windows; a black cat goes to work by teacup' },
+  { id: 'riso', is: /\briso(graph\w*)?\b/i, name: 'RISO LAB', alt: 'A long white dachshund walks through the press to get its colours; the inks miss it, and its eye and nose have gone ahead' }];
 const labOf = name => LABS.find(x => x.is.test(name || ''));
 const labName = name => { const n = (name || '').trim().replace(/\s+/g, ' '); if (!n) return ''; const L = labOf(n); return L ? L.name : n.toUpperCase().replace(/\s*LAB$/, '') + ' LAB'; };
 const slug = name => encodeURIComponent(labName(name).replace(/ LAB$/, '').toLowerCase().replace(/\s+/g, '-'));
